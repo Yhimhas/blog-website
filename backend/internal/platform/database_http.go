@@ -137,22 +137,29 @@ func NewDatabaseHandler(db *gorm.DB, cfg Config, logger *slog.Logger, m *music.S
 		})
 	}
 	v.GET("/music/playlists", func(c *gin.Context) {
-		items, err := m.Playlists(c.Request.Context())
+		c.Header("Cache-Control", "no-store")
+		items, version, err := m.Library(c.Request.Context())
 		if handleError(c, err, "PLAYLIST_NOT_FOUND") {
 			return
 		}
-		data(c, 200, items)
+		c.JSON(200, gin.H{"data": items, "libraryVersion": version})
 	})
 	v.GET("/music/playlists/:id/tracks", func(c *gin.Context) {
-		f, _, ok := readFilter(c)
+		c.Header("Cache-Control", "no-store")
+		f, q, ok := readFilter(c)
 		if !ok {
 			return
 		}
-		items, total, err := m.Tracks(c.Request.Context(), c.Param("id"), f.Page, f.PageSize)
+		version := q.Get("libraryVersion")
+		if version != "" && !provider.Decimal.MatchString(version) {
+			apiFail(c, 400, "INVALID_QUERY", "libraryVersion 无效")
+			return
+		}
+		items, total, revision, err := m.TracksVersion(c.Request.Context(), c.Param("id"), f.Page, f.PageSize, version)
 		if handleError(c, err, "PLAYLIST_NOT_FOUND") {
 			return
 		}
-		list(c, items, total, f)
+		c.JSON(200, gin.H{"data": items, "libraryVersion": revision, "pagination": gin.H{"page": f.Page, "pageSize": f.PageSize, "total": total}})
 	})
 	v.GET("/music/recommendations/today", func(c *gin.Context) { a.daily(c, true) })
 	v.GET("/music/recommendations", func(c *gin.Context) { a.daily(c, false) })
@@ -171,6 +178,7 @@ func NewDatabaseHandler(db *gorm.DB, cfg Config, logger *slog.Logger, m *music.S
 		})
 	}
 	admin := v.Group("/admin", a.requireSession, a.requireAdmin)
+	a.bindMusicAdmin(admin)
 	admin.GET("/seo", func(c *gin.Context) {
 		p, err := seo.Read(c.Request.Context(), db)
 		if !handleError(c, err, "NOT_FOUND") {
@@ -220,24 +228,6 @@ func NewDatabaseHandler(db *gorm.DB, cfg Config, logger *slog.Logger, m *music.S
 	admin.PATCH("/posts/:id", a.requireWrite, func(c *gin.Context) { a.changePost(c, "patch") })
 	admin.POST("/posts/:id/publish", a.requireWrite, func(c *gin.Context) { a.changePost(c, "publish") })
 	admin.POST("/posts/:id/archive", a.requireWrite, func(c *gin.Context) { a.changePost(c, "archive") })
-	admin.POST("/music/playlists/:id/sync", a.requireWrite, func(c *gin.Context) {
-		if !a.syncLimit.Allow(time.Now()) {
-			apiFail(c, 429, "RATE_LIMITED", "同步请求过于频繁")
-			return
-		}
-		run, err := m.StartSync(c.Request.Context(), c.Param("id"), c.GetString("requestId"))
-		if handleError(c, err, "PLAYLIST_NOT_FOUND") {
-			return
-		}
-		data(c, 202, gin.H{"runId": run.ID, "status": run.Status})
-	})
-	admin.GET("/music/sync-runs/:id", func(c *gin.Context) {
-		run, err := m.GetRun(c.Request.Context(), c.Param("id"))
-		if handleError(c, err, "SYNC_RUN_NOT_FOUND") {
-			return
-		}
-		data(c, 200, run)
-	})
 	return router
 }
 func data(c *gin.Context, status int, v any) { c.JSON(status, gin.H{"data": v}) }
@@ -268,12 +258,24 @@ func handleError(c *gin.Context, err error, missing string) bool {
 		apiFail(c, 401, "UNAUTHORIZED", "未登录或凭据无效")
 	case errors.Is(err, blog.ErrInvalid), errors.Is(err, gorm.ErrForeignKeyViolated), errors.Is(err, provider.InvalidSource), errors.Is(err, provider.InvalidPayload):
 		apiFail(c, 400, "INVALID_INPUT", "输入无效")
+	case errors.Is(err, music.ErrSourceExists):
+		apiFail(c, 409, "MUSIC_SOURCE_EXISTS", "该来源已存在，请使用现有来源")
+	case errors.Is(err, recommendation.ErrNoCandidates):
+		apiFail(c, 409, "RECOMMENDATION_NO_CANDIDATES", "暂无通过公共播放检查的候选，请先在音乐库收听或等待候选检查")
+	case errors.Is(err, recommendation.ErrAlreadyPublished):
+		apiFail(c, 409, "RECOMMENDATION_ALREADY_PUBLISHED", "今日推荐已发布，不再重新抽取")
 	case errors.Is(err, blog.ErrConflict), errors.Is(err, gorm.ErrDuplicatedKey):
 		apiFail(c, 409, "CONFLICT", "slug 或版本冲突")
 	case errors.Is(err, music.ErrBusy):
 		apiFail(c, 409, "SYNC_IN_PROGRESS", "同步正在进行")
 	case errors.Is(err, music.ErrCapacity):
 		apiFail(c, 429, "RATE_LIMITED", "同步任务繁忙")
+	case errors.Is(err, music.ErrCooldown):
+		apiFail(c, 429, "SYNC_COOLDOWN", "来源正在冷却，请等到下次重试时间")
+	case errors.Is(err, music.ErrLibraryChanged):
+		apiFail(c, 409, "MUSIC_LIBRARY_CHANGED", "曲库已更新，请重新加载")
+	case errors.Is(err, music.ErrConfigConflict):
+		apiFail(c, 409, "CONFLICT", "来源配置已变化，请重新加载")
 	case unavailable:
 		apiFail(c, 503, "SERVICE_UNAVAILABLE", "服务暂时不可用")
 	default:

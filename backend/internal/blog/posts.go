@@ -26,7 +26,13 @@ type Summary struct {
 
 type Detail struct {
 	Summary
-	ContentMarkdown string `json:"contentMarkdown"`
+	ContentMarkdown string        `json:"contentMarkdown"`
+	Previous        *AdjacentPost `json:"previous"`
+	Next            *AdjacentPost `json:"next"`
+}
+type AdjacentPost struct {
+	Slug  string `json:"slug"`
+	Title string `json:"title"`
 }
 
 // post is deliberately separate from the public DTOs.

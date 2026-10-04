@@ -15,6 +15,7 @@ import (
 	"blog-website/backend/internal/blog"
 	"blog-website/backend/internal/music"
 	"blog-website/backend/internal/music/playback"
+	"blog-website/backend/internal/music/provider"
 	"blog-website/backend/internal/music/provider/bilibili"
 	"blog-website/backend/internal/music/provider/netease"
 	"blog-website/backend/internal/platform"
@@ -51,7 +52,7 @@ func run(logger *slog.Logger) error {
 		}
 		pool, _ := db.DB()
 		defer pool.Close()
-		musicService := music.New(db, netease.New(), ctx)
+		musicService := music.NewWithOptions(db, provider.Registry{"netease": netease.New(), "bilibili": bilibili.NewMetadata()}, ctx, music.SyncOptions{Timeout: cfg.MusicSyncTimeout, Concurrency: cfg.MusicSyncConcurrency})
 		defer musicService.Stop()
 		var player *playback.Service
 		if cfg.MusicPlayback {
@@ -73,6 +74,7 @@ func run(logger *slog.Logger) error {
 			options.FFmpeg = cfg.FFmpeg
 			options.ForceTranscode = cfg.MusicForceTranscode
 			options.Control = musicService
+			options.PublicResolver = playback.Resolvers{"bilibili": bilibili.Resolver{Binary: cfg.YTDLP}, "netease": netease.NewAudioResolver()}
 			player = playback.New(ctx, playback.Resolvers{"bilibili": bilibili.Resolver{Binary: cfg.YTDLP}, "netease": neteaseResolver}, musicService, options)
 			defer player.Close()
 			media = &http.Server{Addr: cfg.MediaAddr, Handler: platform.NewMusicStreamHandler(player, cfg), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 * 1024}
@@ -87,9 +89,21 @@ func run(logger *slog.Logger) error {
 		jobsDone := make(chan struct{})
 		go func() {
 			defer close(jobsDone)
-			platform.RunJobs(ctx, musicService, recommendation.Service{DB: db}, logger, cfg.MusicAutoSync)
+			platform.RunJobs(ctx, musicService, recommendation.Service{DB: db}, logger, false)
 		}()
 		defer func() { stop(); <-jobsDone }()
+		musicJobsDone := make(chan struct{})
+		go func() {
+			defer close(musicJobsDone)
+			platform.RunMusicJobs(ctx, musicService, logger, cfg.MusicAutoSync)
+		}()
+		defer func() { stop(); <-musicJobsDone }()
+		candidateJobsDone := make(chan struct{})
+		go func() {
+			defer close(candidateJobsDone)
+			platform.RunCandidateJobs(ctx, musicService, player, logger, cfg.MusicCandidateChecks)
+		}()
+		defer func() { stop(); <-candidateJobsDone }()
 	}
 	server := &http.Server{
 		Addr: cfg.Addr, Handler: handler,

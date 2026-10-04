@@ -23,6 +23,9 @@ type Config struct {
 	AccountCooldown                          time.Duration
 	PlaybackPolicy                           playback.Policy
 	PlaybackOptions                          playback.Options
+	MusicSyncTimeout                         time.Duration
+	MusicSyncConcurrency                     int
+	MusicCandidateChecks                     bool
 	TrustedMusicProxies                      []*net.IPNet
 }
 
@@ -101,6 +104,32 @@ func LoadConfig() (Config, error) {
 		c.MusicAutoSync, err = strconv.ParseBool(v)
 		if err != nil {
 			return c, errors.New("MUSIC_AUTO_SYNC must be boolean")
+		}
+	}
+	if v := os.Getenv("MUSIC_SYNC_ENABLED"); v != "" {
+		c.MusicAutoSync, err = strconv.ParseBool(v)
+		if err != nil {
+			return c, errors.New("MUSIC_SYNC_ENABLED must be boolean")
+		}
+	}
+	c.MusicSyncTimeout = 90 * time.Second
+	if v := os.Getenv("MUSIC_SYNC_TIMEOUT"); v != "" {
+		c.MusicSyncTimeout, err = time.ParseDuration(v)
+		if err != nil || c.MusicSyncTimeout < 15*time.Second || c.MusicSyncTimeout > 5*time.Minute {
+			return c, errors.New("MUSIC_SYNC_TIMEOUT must be 15s–5m")
+		}
+	}
+	c.MusicSyncConcurrency = 2
+	if v := os.Getenv("MUSIC_SYNC_CONCURRENCY"); v != "" {
+		c.MusicSyncConcurrency, err = strconv.Atoi(v)
+		if err != nil || c.MusicSyncConcurrency < 1 || c.MusicSyncConcurrency > 4 {
+			return c, errors.New("MUSIC_SYNC_CONCURRENCY must be 1–4")
+		}
+	}
+	if v := os.Getenv("MUSIC_CANDIDATE_CHECKS_ENABLED"); v != "" {
+		c.MusicCandidateChecks, err = strconv.ParseBool(v)
+		if err != nil {
+			return c, errors.New("MUSIC_CANDIDATE_CHECKS_ENABLED must be boolean")
 		}
 	}
 	if !c.Demo && c.DatabaseURL == "" {

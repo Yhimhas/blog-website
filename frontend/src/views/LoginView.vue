@@ -22,7 +22,7 @@ async function login() {
   try {
     await authSession.login(username.value, password.value)
     const next = route.query.next
-    await router.replace(isAdmin.value ? (next === '/admin/local' ? next : '/admin') : '/blog')
+    await router.replace(isAdmin.value ? (typeof next==='string' && ['/admin','/admin/local','/admin/music'].includes(next) ? next : '/admin') : '/blog')
   } catch (e) { error.value = e instanceof Error ? e.message : '登录失败，请重试。' }
   finally { password.value = ''; busy.value = false }
 }
@@ -44,6 +44,7 @@ async function logout() {
       <p>你好，{{ user.username }}。</p>
       <p>{{ isAdmin ? '管理员账号' : '普通用户账号' }}</p>
       <RouterLink v-if="isAdmin" to="/admin">文章管理 ↗</RouterLink>
+      <RouterLink v-if="isAdmin" to="/admin/music">音乐管理 ↗</RouterLink>
       <p v-else-if="route.query.next">当前账号没有文章管理权限。</p>
       <button :disabled="busy" @click="logout">退出登录</button>
     </template>

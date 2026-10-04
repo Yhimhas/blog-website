@@ -30,6 +30,21 @@ const blank = (): PostInput => ({ slug: '', title: '', summary: '', contentMarkd
 const form = reactive<PostInput>(blank())
 const snapshot = ref(JSON.stringify(form))
 const dirty = computed(() => editing.value && snapshot.value !== JSON.stringify(form))
+const autoSaveEnabled=ref(false),autoSaveMessage=ref(''),autoSavePaused=ref(false),autoSaving=ref(false)
+let autoSaveTimer:ReturnType<typeof setTimeout>|undefined
+watch(()=>[JSON.stringify(form),authenticated.value,autoSaveEnabled.value,conflict.value,busy.value,autoSaving.value,selected.value?.id],()=>{
+ clearTimeout(autoSaveTimer)
+ if(autoSaveEnabled.value&&!autoSavePaused.value&&authenticated.value&&selected.value&&dirty.value&&!conflict.value&&!busy.value&&!autoSaving.value)autoSaveTimer=setTimeout(()=>void autoSaveRevision(),2000)
+})
+watch(autoSaveEnabled,()=>{autoSavePaused.value=false;autoSaveMessage.value=autoSaveEnabled.value?'输入变化后自动保存修订，不自动发布。':''})
+async function autoSaveRevision(){
+ const current=selected.value;if(!autoSaveEnabled.value||autoSavePaused.value||!current||!authenticated.value||!dirty.value||conflict.value||busy.value||autoSaving.value)return
+ const captured=JSON.stringify(form),{slug,...input}=JSON.parse(captured) as PostInput
+ autoSaving.value=true;autoSaveMessage.value='正在保存修订…'
+ try{const result=await blogApi.update(current.id,current.version,input);if(selected.value?.id!==current.id)return;selected.value=result;snapshot.value=captured;autoSaveMessage.value='修订已自动保存，公开内容未改变。'}
+ catch(e){autoSavePaused.value=true;autoSaveMessage.value='自动保存已暂停，输入保留；处理错误后重新开启。';handleError(e)}finally{autoSaving.value=false}
+}
+onBeforeUnmount(()=>clearTimeout(autoSaveTimer))
 const termKind = ref<TermKind>('categories')
 const termPanel = ref<HTMLDetailsElement>()
 const termEditing = ref(false)
@@ -41,10 +56,10 @@ const termItems = computed(() => termKind.value === 'categories' ? categories.va
 const termLabel = computed(() => termKind.value === 'categories' ? '分类' : '标签')
 const preview = computed(() => renderMarkdown(form.contentMarkdown))
 const statusNames = { draft: '草稿', published: '已发布', archived: '已归档' }
-const allowedToLeave = () => !busy.value && (!(dirty.value || termDirty.value) || window.confirm('有尚未保存的文章或分类标签修改，离开将丢失这些输入。请先保存或导出备份，确定离开吗？'))
+const allowedToLeave = () => !busy.value && !autoSaving.value && (!(dirty.value || termDirty.value) || window.confirm('有尚未保存的文章或分类标签修改，离开将丢失这些输入。请先保存或导出备份，确定离开吗？'))
 onBeforeRouteLeave(allowedToLeave)
 function beforeUnload(event: BeforeUnloadEvent) {
-  if (dirty.value || termDirty.value || busy.value) { event.preventDefault(); event.returnValue = '' }
+  if (dirty.value || termDirty.value || busy.value || autoSaving.value) { event.preventDefault(); event.returnValue = '' }
 }
 onMounted(() => { window.addEventListener('beforeunload', beforeUnload); void restore() })
 onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
@@ -64,7 +79,7 @@ function handleError(e: unknown, scope: 'post' | 'term' = 'post') {
   } else { error.value = e instanceof Error ? e.message : '操作失败，请重试。' }
 }
 async function run(action: () => Promise<void>, scope: 'post' | 'term' = 'post') {
-  if (busy.value) return
+  if (busy.value || autoSaving.value) return
   if (!authenticated.value) { error.value = '请先在本页重新登录，当前编辑内容仍保留。'; return }
   busy.value = true; error.value = ''; notice.value = ''
   try { await action() } catch (e) { handleError(e, scope) } finally { busy.value = false }
@@ -149,6 +164,7 @@ async function reload() {
   await run(async () => fill(await blogApi.adminPost(id)))
 }
 async function save(publish = false) {
+  if(busy.value||autoSaving.value)return
   if (publish && !window.confirm('确认发布当前编辑内容？正文、摘要、分类和标签将公开可见。')) return
   await run(async () => {
     if (!form.title.trim() || [...form.title].length > 160 || [...form.summary].length > 500 ||
@@ -241,7 +257,7 @@ async function logout() {
 <template>
   <section class="admin-page content-section">
     <div class="section-header"><div><div class="eyebrow">OWNER / JOURNAL</div><h1 class="section-title">文章管理</h1></div><RouterLink to="/blog">查看公开博客 ↗</RouterLink></div>
-    <p v-if="authenticated"><RouterLink to="/admin/local">打开本地草稿工作台 ↗</RouterLink></p>
+    <p v-if="authenticated"><RouterLink to="/admin/local">打开本地草稿工作台 ↗</RouterLink> · <RouterLink to="/admin/music">音乐管理 ↗</RouterLink></p>
     <p v-if="checking" role="status">正在检查登录状态…</p>
     <p v-if="error" role="alert" class="admin-error">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
@@ -271,6 +287,7 @@ async function logout() {
           <nav v-if="total > 20" class="admin-actions" aria-label="管理文章分页"><button :disabled="busy || page <= 1" @click="changePage(page - 1)">上一页</button><span>{{ page }} / {{ Math.ceil(total / 20) }}</span><button :disabled="busy || page * 20 >= total" @click="changePage(page + 1)">下一页</button></nav>
         </aside>
         <form v-if="editing" @submit.prevent="save()">
+          <label v-if="selected"><input v-model="autoSaveEnabled" type="checkbox">自动保存修订草稿（不自动发布）</label><p v-if="autoSaveMessage" role="status">{{autoSaveMessage}}</p>
           <fieldset :disabled="busy">
             <legend>{{ selected ? statusNames[selected.status] : '新草稿' }}{{ dirty ? ' · 未保存' : '' }}</legend>
             <p v-if="selected?.status === 'published'">这篇文章已发布到数据库。保存仅更新修订草稿；确认发布后更新公开内容，静态页面以更新状态为准。</p>
@@ -282,7 +299,7 @@ async function logout() {
             <label>分类<select v-model="form.categoryId"><option :value="null">未分类</option><option v-for="term in categories" :key="term.id" :value="term.id">{{ term.name }}</option></select></label>
             <div class="admin-tags"><span>标签</span><label v-for="tag in tags" :key="tag.id"><input v-model="form.tagIds" type="checkbox" :value="tag.id" />{{ tag.name }}</label><small v-if="!tags.length">暂无标签，可直接保存和发布。</small></div>
             <label>Markdown 正文<textarea v-model="form.contentMarkdown" rows="18" class="admin-markdown" spellcheck="false" /></label>
-            <div class="admin-actions"><button type="submit" :disabled="!authenticated || (conflict && !!selected)">{{ busy ? '处理中…' : selected?.status === 'published' || selected?.revision ? '保存修订草稿' : '保存文章' }}</button><button type="button" :disabled="!authenticated || (conflict && !!selected)" @click="save(true)">{{ selected?.status === 'archived' ? '确认重新发布' : '确认发布' }}</button><button v-if="selected && selected.status !== 'archived'" type="button" :disabled="!authenticated || dirty || conflict" @click="archive">归档文章</button><button v-if="conflict && selected" type="button" :disabled="!authenticated" @click="reload">重新读取服务器版本</button></div>
+            <div class="admin-actions"><button type="submit" :disabled="autoSaving || !authenticated || (conflict && !!selected)">{{ busy ? '处理中…' : selected?.status === 'published' || selected?.revision ? '保存修订草稿' : '保存文章' }}</button><button type="button" :disabled="autoSaving || !authenticated || (conflict && !!selected)" @click="save(true)">{{ selected?.status === 'archived' ? '确认重新发布' : '确认发布' }}</button><button v-if="selected && selected.status !== 'archived'" type="button" :disabled="autoSaving || !authenticated || dirty || conflict" @click="archive">归档文章</button><button v-if="conflict && selected" type="button" :disabled="!authenticated" @click="reload">重新读取服务器版本</button></div>
             <small v-if="selected && dirty">归档前请先保存当前修改。</small>
             <RouterLink v-if="selected?.status === 'published'" :to="`/blog/${selected.slug}`">公开访问：/blog/{{ selected.slug }} ↗</RouterLink>
           </fieldset>

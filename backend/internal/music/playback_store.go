@@ -17,15 +17,5 @@ func (s *Service) Find(ctx context.Context, id string) (provider.Track, error) {
 	return tracks[0], nil
 }
 func (s *Service) Checked(ctx context.Context, id string, code playback.Failure) {
-	availability := "unknown"
-	if code == "" {
-		availability = "available"
-	} else if code == playback.Unsupported || code == playback.SourceUnavailable {
-		availability = "unavailable"
-	}
-	if availability == "unknown" {
-		s.DB.WithContext(ctx).Exec("UPDATE music_items SET playback_checked_at=now(),playback_error_code=? WHERE id=?", string(code), id)
-		return
-	}
-	s.DB.WithContext(ctx).Exec("UPDATE music_items SET availability=?,playback_checked_at=now(),playback_error_code=? WHERE id=?", availability, string(code), id)
+	s.RecordPlayback(ctx, id, playback.PlaybackCheck{SourceMode: "public", Audience: "public", MediaKind: "unknown", Error: code})
 }

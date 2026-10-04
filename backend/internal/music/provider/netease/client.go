@@ -15,13 +15,16 @@ import (
 	"time"
 )
 
-type Client struct{ HTTP *http.Client }
+type Client struct {
+	HTTP  *http.Client
+	pacer provider.Pacer
+}
 
 const maxTracks = 2000
 const detailBatchSize = 50
 
 func New() *Client {
-	return &Client{HTTP: &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 10 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	return &Client{pacer: provider.Pacer{Interval: 200 * time.Millisecond}, HTTP: &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 10 * time.Second}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
 // This public metadata endpoint may deny access. Denial never becomes an empty snapshot.
@@ -82,6 +85,9 @@ func (c *Client) fetchDetail(ctx context.Context, id string) (*PlaylistDetail, e
 }
 
 func (c *Client) requestJSON(ctx context.Context, path string, query url.Values) ([]byte, error) {
+	if err := c.pacer.Wait(ctx); err != nil {
+		return nil, err
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -107,7 +113,7 @@ func (c *Client) requestJSON(ctx context.Context, path string, query url.Values)
 	case 401, 403:
 		return nil, provider.Failure("UPSTREAM_UNAUTHORIZED")
 	case 429:
-		return nil, provider.Failure("UPSTREAM_RATE_LIMITED")
+		return nil, provider.NewRateLimit(resp.Header.Get("Retry-After"))
 	}
 	if resp.StatusCode != 200 {
 		return nil, provider.Failure("UPSTREAM_HTTP")
@@ -153,6 +159,11 @@ type song struct {
 	DT       *int64      `json:"dt"`
 }
 type playlist struct {
+	ID      json.Number `json:"id"`
+	Name    *string     `json:"name"`
+	Creator *struct {
+		UserID json.Number `json:"userId"`
+	} `json:"creator"`
 	TrackCount *int      `json:"trackCount"`
 	TrackIDs   *[]songID `json:"trackIds"`
 	Tracks     *[]song   `json:"tracks"`
@@ -165,6 +176,9 @@ type songID struct {
 // TrackIDs preserves the declared count and order, including repeated entries.
 // Tracks is only a candidate index; it is never submitted as a partial snapshot.
 type PlaylistDetail struct {
+	ID         string
+	Title      *string
+	OwnerID    string
 	TrackCount int
 	TrackIDs   []string
 	Tracks     map[string]provider.Track
@@ -222,6 +236,11 @@ func parseDetail(body []byte) (*PlaylistDetail, error) {
 		return nil, provider.IncompletePlaylist
 	}
 	detail := &PlaylistDetail{TrackCount: *list.TrackCount, TrackIDs: []string{}, Tracks: map[string]provider.Track{}}
+	detail.ID = list.ID.String()
+	detail.Title = list.Name
+	if list.Creator != nil {
+		detail.OwnerID = list.Creator.UserID.String()
+	}
 	if list.TrackIDs != nil {
 		if len(*list.TrackIDs) != detail.TrackCount {
 			return nil, provider.IncompletePlaylist
@@ -259,6 +278,57 @@ func parseDetail(body []byte) (*PlaylistDetail, error) {
 		}
 	}
 	return detail, nil
+}
+
+// FetchSnapshot adds verified identity and an unconditional final enumeration to
+// the legacy complete-details reader. Production always uses this entry point.
+func (c *Client) FetchSnapshot(ctx context.Context, ref provider.Ref) (provider.Snapshot, error) {
+	if ref.Provider != "netease" || !provider.Decimal.MatchString(ref.ExternalID) || !provider.SourceURL(ref.SourceURL, "netease") {
+		return provider.Snapshot{}, provider.InvalidSource
+	}
+	u, _ := url.Parse(ref.SourceURL)
+	if u.Query().Get("id") != ref.ExternalID {
+		return provider.Snapshot{}, provider.InvalidSource
+	}
+	first, err := c.fetchDetail(ctx, ref.ExternalID)
+	if err != nil {
+		return provider.Snapshot{}, err
+	}
+	if first.ID != ref.ExternalID || !provider.Decimal.MatchString(first.OwnerID) {
+		return provider.Snapshot{}, provider.InvalidSource
+	}
+	missing := []string{}
+	for _, id := range uniqueIDs(first.TrackIDs) {
+		if _, ok := first.Tracks[id]; !ok {
+			missing = append(missing, id)
+		}
+	}
+	for start := 0; start < len(missing); start += detailBatchSize {
+		end := start + detailBatchSize
+		if end > len(missing) {
+			end = len(missing)
+		}
+		items, e := c.fetchSongDetails(ctx, missing[start:end])
+		if e != nil {
+			return provider.Snapshot{}, e
+		}
+		for id, t := range items {
+			first.Tracks[id] = t
+		}
+	}
+	last, err := c.fetchDetail(ctx, ref.ExternalID)
+	if err != nil {
+		return provider.Snapshot{}, err
+	}
+	if last.ID != first.ID || last.OwnerID != first.OwnerID || last.TrackCount != first.TrackCount || !reflect.DeepEqual(last.TrackIDs, first.TrackIDs) || !reflect.DeepEqual(last.Title, first.Title) {
+		return provider.Snapshot{}, provider.IncompletePlaylist
+	}
+	tracks, err := assembleComplete(first)
+	if err != nil {
+		return provider.Snapshot{}, err
+	}
+	out := provider.Snapshot{RemoteTitle: first.Title, OwnerID: first.OwnerID, Tracks: tracks, RemoteCount: first.TrackCount, ObservedCount: len(first.TrackIDs), SkippedCount: len(first.TrackIDs) - len(tracks), EmptyConfirmed: first.TrackCount == 0}
+	return out, out.Validate("netease")
 }
 
 func mapSong(s song) (provider.Track, error) {

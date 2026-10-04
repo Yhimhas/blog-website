@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "个人博客与音乐 API",
-    "version": "1.0.0",
-    "description": "2026-09-25 后端实现契约。管理/会话响应 Cache-Control:no-store。浏览器通过同源 /api/v1 代理访问。未知路由返回 JSON 404，已知路由错误方法返回 JSON 405 + Allow。纯音频和前端接入属于独立里程碑。"
+    "version": "1.1.0",
+    "description": "2026-09-25 后端实现契约。管理/会话响应 Cache-Control:no-store。浏览器通过同源 /api/v1 代理访问。未知路由返回 JSON 404，已知路由错误方法返回 JSON 405 + Allow。纯音频和前端接入属于独立里程碑。 2026-10-04：双平台独立同步、来源管理、版本分页、推荐就绪和阅读导航。"
   },
   "servers": [
     {
@@ -1601,10 +1601,15 @@
                       "items": {
                         "$ref": "#/components/schemas/Playlist"
                       }
+                    },
+                    "libraryVersion": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]{0,18}$"
                     }
                   },
                   "required": [
-                    "data"
+                    "data",
+                    "libraryVersion"
                   ],
                   "additionalProperties": false
                 }
@@ -1676,6 +1681,15 @@
               "maximum": 50,
               "default": 20
             }
+          },
+          {
+            "name": "libraryVersion",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,18}$"
+            },
+            "description": "新客户端必须带同批来源返回的版本；不匹配返回 409 MUSIC_LIBRARY_CHANGED。请求内使用只读 Repeatable Read。"
           }
         ],
         "responses": {
@@ -1701,11 +1715,16 @@
                     },
                     "pagination": {
                       "$ref": "#/components/schemas/Pagination"
+                    },
+                    "libraryVersion": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]{0,18}$"
                     }
                   },
                   "required": [
                     "data",
-                    "pagination"
+                    "pagination",
+                    "libraryVersion"
                   ],
                   "additionalProperties": false
                 }
@@ -1724,6 +1743,16 @@
           },
           "404": {
             "description": "统一错误；SQL、凭据与堆栈不返回。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "MUSIC_LIBRARY_CHANGED：整批重新加载。",
             "content": {
               "application/json": {
                 "schema": {
@@ -1910,7 +1939,7 @@
       "post": {
         "operationId": "syncPlaylist",
         "summary": "syncPlaylist",
-        "description": "仅 netease 自动同步；任务先落库后启动，重复任务 409；全局最多 2 个并行任务，手动触发每分钟最多 4 次。 仅允许 role=admin 的已登录账号访问，普通用户返回 403 ADMIN_REQUIRED。",
+        "description": "支持网易云和 Bilibili，202 接收后轮询 runId；同来源运行返回 409 并附 error.runId，冷却和全局容量返回 429。",
         "parameters": [
           {
             "name": "id",
@@ -3624,6 +3653,649 @@
           }
         }
       }
+    },
+    "/admin/music/playlists": {
+      "get": {
+        "operationId": "listAdminMusicSources",
+        "summary": "listAdminMusicSources",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminMusicSource"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createMusicSource",
+        "summary": "createMusicSource",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "必须精确等于 ALLOWED_ORIGIN"
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMusicSource"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Playlist"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "MUSIC_SOURCE_EXISTS：规范化后的来源已存在。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/music/playlists/{id}": {
+      "patch": {
+        "operationId": "patchMusicSource",
+        "summary": "patchMusicSource",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "必须精确等于 ALLOWED_ORIGIN"
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchMusicSource"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "配置已保存；停用取消待提交结果，自动开关不删除曲库。"
+          },
+          "400": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/music/sync-runs": {
+      "get": {
+        "operationId": "listSyncRuns",
+        "summary": "listSyncRuns",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sourceId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SyncRun"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/Pagination"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/music/recommendations/today/fill-empty": {
+      "post": {
+        "operationId": "fillTodayEmptyRecommendation",
+        "summary": "fillTodayEmptyRecommendation",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "必须精确等于 ALLOWED_ORIGIN"
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FillEmptyRecommendation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "仅当天零项且存在合格候选时补齐一次，留存操作原因；非空及历史推荐不改变。"
+          },
+          "400": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "RECOMMENDATION_NO_CANDIDATES 或 RECOMMENDATION_ALREADY_PUBLISHED；无候选不能伪造可用性，非空结果不重抽。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "权限、输入、版本、并发或冷却错误；429 不绕过上游冷却。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/music/status": {
+      "get": {
+        "operationId": "musicSystemStatus",
+        "summary": "同步开关与 API 资源状态",
+        "security": [
+          {
+            "SessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "仅管理员可见",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MusicSystemStatus"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "普通用户"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3646,6 +4318,10 @@
               },
               "message": {
                 "type": "string"
+              },
+              "runId": {
+                "type": "string",
+                "description": "SYNC_IN_PROGRESS 时返回已有运行 ID"
               }
             },
             "required": [
@@ -3827,6 +4503,12 @@
           },
           "contentMarkdown": {
             "type": "string"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/AdjacentPost"
+          },
+          "next": {
+            "$ref": "#/components/schemas/AdjacentPost"
           }
         },
         "required": [
@@ -4167,6 +4849,16 @@
           "trackCount": {
             "type": "integer",
             "minimum": 0
+          },
+          "lastCheckedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastChangedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "required": [
@@ -4198,7 +4890,8 @@
           "status": {
             "type": "string",
             "enum": [
-              "ready"
+              "ready",
+              "waiting_candidates"
             ]
           },
           "items": {
@@ -4206,6 +4899,11 @@
             "items": {
               "$ref": "#/components/schemas/Track"
             }
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "required": [
@@ -4278,6 +4976,46 @@
           },
           "requestId": {
             "type": "string"
+          },
+          "addedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "removedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "updatedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sourceCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "skippedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "triggerKind": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "scheduled",
+              "import"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "changed",
+              "unchanged",
+              "waiting_empty_confirmation",
+              "failed",
+              "cancelled",
+              "interrupted"
+            ]
           }
         },
         "required": [
@@ -4476,6 +5214,220 @@
           "lastError": {
             "type": "string",
             "description": "有界通用失败原因；详细日志仅供服务运维查看。"
+          }
+        }
+      },
+      "AdjacentPost": {
+        "type": "object",
+        "nullable": true,
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "AdminMusicSource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "netease",
+              "bilibili"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "sourceUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "embedUrl": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "syncedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC RFC3339",
+            "nullable": true
+          },
+          "syncStatus": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "ready",
+              "failed"
+            ]
+          },
+          "syncErrorCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "当前同步失败的项目错误码，来自 last_error_code；pending/running/ready 通常为 null。20001 映射 UPSTREAM_ACCESS_RESTRICTED，具体原因未知；其他明确非成功业务码映射 UPSTREAM_REJECTED（401/403、429 保留专用分类）。INCOMPLETE_PLAYLIST 表示 ID 清单或曲目详情不完整，或分批补齐后的 ID 清单/顺序发生变化；INVALID_PAYLOAD 表示 JSON 或字段结构异常。失败保留已有曲目、syncedAt 和快照 hash，不返回上游 msg。"
+          },
+          "trackCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "lastCheckedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastChangedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "autoSyncEnabled": {
+            "type": "boolean"
+          },
+          "syncIntervalSeconds": {
+            "type": "integer",
+            "minimum": 300,
+            "maximum": 86400
+          },
+          "nextSyncAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cooldownUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "consecutiveFailures": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 160,
+            "nullable": true
+          },
+          "remoteTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "runId": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "title",
+          "enabled",
+          "version",
+          "autoSyncEnabled",
+          "syncIntervalSeconds"
+        ],
+        "additionalProperties": false
+      },
+      "CreateMusicSource": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 160,
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PatchMusicSource": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 160,
+            "description": "空字符串恢复跟随原站名称"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "autoSyncEnabled": {
+            "type": "boolean"
+          },
+          "syncIntervalSeconds": {
+            "type": "integer",
+            "minimum": 300,
+            "maximum": 86400
+          }
+        },
+        "additionalProperties": false
+      },
+      "FillEmptyRecommendation": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "additionalProperties": false
+      },
+      "MusicSystemStatus": {
+        "type": "object",
+        "properties": {
+          "syncEnabled": {
+            "type": "boolean"
+          },
+          "timeoutSeconds": {
+            "type": "number"
+          },
+          "concurrency": {
+            "type": "integer"
+          },
+          "candidateChecksEnabled": {
+            "type": "boolean"
+          },
+          "heapBytes": {
+            "type": "integer"
+          },
+          "goroutines": {
+            "type": "integer"
           }
         }
       }

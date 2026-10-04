@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"gorm.io/gorm"
+	"log/slog"
 	"time"
 )
 
@@ -102,10 +103,48 @@ func (s *Service) RecordPlayback(ctx context.Context, id string, check playback.
 		check.SourceMode = "account"
 		check.Audience = "blocked"
 	}
-	s.DB.WithContext(ctx).Exec(`INSERT INTO music_playback_checks(item_id,source_mode,audience,credential_version,media_kind,error_code) VALUES (?,?,?,?,?,?) ON CONFLICT(item_id,source_mode,audience,credential_version) DO UPDATE SET media_kind=EXCLUDED.media_kind,error_code=EXCLUDED.error_code,checked_at=now()`, id, check.SourceMode, check.Audience, check.CredentialVersion, check.MediaKind, string(check.Error))
-	if check.SourceMode != "public" || check.Audience != "public" || check.Error == playback.PublicNotAllowed {
-		return
+
+	err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		public := check.SourceMode == "public" && check.Audience == "public" && check.Error != playback.PublicNotAllowed
+		if public {
+			if e := LockLibrary(tx); e != nil {
+				return e
+			}
+		}
+		if e := tx.Exec(`INSERT INTO music_playback_checks(item_id,source_mode,audience,credential_version,media_kind,error_code) VALUES (?,?,?,?,?,?) ON CONFLICT(item_id,source_mode,audience,credential_version) DO UPDATE SET media_kind=EXCLUDED.media_kind,error_code=EXCLUDED.error_code,checked_at=now()`, id, check.SourceMode, check.Audience, check.CredentialVersion, check.MediaKind, string(check.Error)).Error; e != nil {
+			return e
+		}
+		if !public {
+			return nil
+		}
+		var old struct{ Availability, PublicPlaybackScope, PublicMediaKind string }
+		if e := tx.Table("music_items").Where("id=?", id).Take(&old).Error; e != nil {
+			return e
+		}
+		values := map[string]any{"playback_checked_at": time.Now().UTC(), "playback_error_code": string(check.Error)}
+		availability := old.Availability
+		scope := old.PublicPlaybackScope
+		kind := old.PublicMediaKind
+		if check.Error == "" {
+			availability = "available"
+			scope = "public"
+			kind = check.MediaKind
+			values["candidate_next_check_at"] = time.Now().UTC().Add(24 * time.Hour)
+		} else if check.Error == playback.Unsupported || check.Error == playback.SourceUnavailable {
+			availability = "unavailable"
+		}
+		values["availability"] = availability
+		values["public_playback_scope"] = scope
+		values["public_media_kind"] = kind
+		if e := tx.Table("music_items").Where("id=?", id).Updates(values).Error; e != nil {
+			return e
+		}
+		if availability != old.Availability || scope != old.PublicPlaybackScope || kind != old.PublicMediaKind {
+			return BumpLibrary(tx)
+		}
+		return nil
+	})
+	if err != nil && ctx.Err() == nil {
+		slog.Warn("playback check could not be persisted", "itemId", id)
 	}
-	s.Checked(ctx, id, check.Error)
-	s.DB.WithContext(ctx).Exec("UPDATE music_items SET public_playback_scope='public',public_media_kind=? WHERE id=?", check.MediaKind, id)
 }

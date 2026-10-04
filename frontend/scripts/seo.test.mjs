@@ -18,7 +18,7 @@ test('initial article HTML contains escaped metadata, readable body and valid JS
   assert.match(html, /rel="canonical" href="https:\/\/example.test\/blog\/hello"/)
   assert.match(html, /property="og:type" content="article"/)
   assert.match(html, /name="twitter:card" content="summary"/)
-  assert.match(html, /<h1>正文<\/h1>/)
+  assert.match(html, /<h1 id="heading-正文">正文<\/h1>/)
   assert.doesNotMatch(html, /<script>alert|href="javascript:/)
   assert.equal((html.match(/<title\b/g) || []).length, 1)
   const schema = JSON.parse(html.match(/type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])
@@ -42,7 +42,7 @@ test('canonical excludes filters; public pages reset article tags and private pa
 
 test('sitemap contains only public URLs and actual article lastmod; preview blocks indexing', () => {
   const assets = seoAssets(template, 'https://example.test', [post])
-  assert.equal((assets['sitemap.xml'].match(/<url>/g) || []).length, 5)
+  assert.equal((assets['sitemap.xml'].match(/<url>/g) || []).length, 6)
   assert.match(assets['sitemap.xml'], /<lastmod>2026-10-02T00:00:00Z<\/lastmod>/)
   assert.doesNotMatch(assets['sitemap.xml'], /admin|login|404/)
   assert.match(assets['404.html'], /noindex/)

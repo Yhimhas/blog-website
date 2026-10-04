@@ -34,9 +34,9 @@ func incompleteBatchAdapter(songBody string, changed bool) provider.Adapter {
 		body := songBody
 		if req.URL.Path == "/api/v6/playlist/detail" {
 			details++
-			body = `{"code":200,"playlist":{"trackCount":2,"trackIds":[{"id":1},{"id":2}],"tracks":[{"id":1,"name":"preview"}]}}`
+			body = `{"code":200,"playlist":{"id":123,"creator":{"userId":1},"trackCount":2,"trackIds":[{"id":1},{"id":2}],"tracks":[{"id":1,"name":"preview"}]}}`
 			if changed && details > 1 {
-				body = `{"code":200,"playlist":{"trackCount":2,"trackIds":[{"id":2},{"id":1}],"tracks":[]}}`
+				body = `{"code":200,"playlist":{"id":123,"creator":{"userId":1},"trackCount":2,"trackIds":[{"id":2},{"id":1}],"tracks":[]}}`
 			}
 		}
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/plain"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
@@ -120,7 +120,7 @@ func TestSyncFailurePreservesSnapshotAndExposesError(t *testing.T) {
 	}{
 		{body: `{"msg":"","code":20001}`, code: "UPSTREAM_ACCESS_RESTRICTED"},
 		{body: `{"code":50001}`, code: "UPSTREAM_REJECTED"},
-		{body: `{"code":200,"playlist":{"trackCount":265,"tracks":[]}}`, code: "INCOMPLETE_PLAYLIST"},
+		{body: `{"code":200,"playlist":{"id":123,"creator":{"userId":1},"trackCount":265,"tracks":[]}}`, code: "INCOMPLETE_PLAYLIST"},
 		{body: `{"code":200,"playlist":false}`, code: "INVALID_PAYLOAD"},
 		{code: "INCOMPLETE_PLAYLIST", adapter: incompleteBatchAdapter(`{"code":200,"songs":[]}`, false)},
 		{code: "UPSTREAM_RATE_LIMITED", adapter: incompleteBatchAdapter(`{"code":429}`, false)},
@@ -189,6 +189,7 @@ func TestSyncFailurePreservesSnapshotAndExposesError(t *testing.T) {
 			if _, err := service.StartSync(context.Background(), source.ID, "local-fixture"); err != nil {
 				t.Fatal(err)
 			}
+			service.workers.Wait()
 			service.Stop()
 			playlists, err := service.Playlists(context.Background())
 			if err != nil || len(playlists) != 1 {

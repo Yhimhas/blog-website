@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import SiteIcon from "../components/SiteIcon.vue";
 import { RouterLink } from "vue-router"
+import { ref,onMounted,onBeforeUnmount } from 'vue'
+import {blogApi,type PublicPost} from '../blogApi'
+const recent=ref<PublicPost[]>([]),loading=ref(true),error=ref('');let request:AbortController|undefined
+async function load(){request?.abort();const c=new AbortController();request=c;loading.value=true;error.value='';try{const result=await blogApi.posts(new URLSearchParams({page:'1',pageSize:'3'}),c.signal);if(!c.signal.aborted)recent.value=result.data}catch(e){if(!c.signal.aborted)error.value=e instanceof Error?e.message:'最近文章暂时无法加载。'}finally{if(!c.signal.aborted)loading.value=false}}
+onMounted(()=>void load());onBeforeUnmount(()=>request?.abort())
 </script>
 <template>
       <section id="home" class="hero">
@@ -34,6 +39,7 @@ import { RouterLink } from "vue-router"
         ><span>BUILD THINGS. COLLECT MOMENTS.</span
         ><RouterLink to="/blog">进入博客 <SiteIcon name="arrow" /></RouterLink>
       </div>
+      <section class="home-recent"><header><div class="eyebrow">LATEST NOTES</div><h2>最近文章</h2></header><p v-if="loading" role="status">正在加载最近文章…</p><p v-else-if="error" role="alert">{{error}} <button @click="load">重试</button></p><p v-else-if="!recent.length">还没有公开文章，先去音乐空间逛逛。</p><div v-else class="recent-grid"><article v-for="post in recent" :key="post.id"><time :datetime="post.publishedAt">{{new Date(post.publishedAt).toLocaleDateString('zh-CN')}}</time><h3><RouterLink :to="`/blog/${post.slug}`">{{post.title}}</RouterLink></h3><p>{{post.summary}}</p></article></div><RouterLink to="/music" class="primary-link">进入音乐空间 <SiteIcon name="arrow" /></RouterLink></section>
       <!-- <section id="about" class="about-section">
         <div>
           <div class="eyebrow">03 / BEHIND THE SCREEN</div>
@@ -54,3 +60,4 @@ import { RouterLink } from "vue-router"
         </div>
       </section> -->
 </template>
+<style scoped>.home-recent{padding:48px 0}.recent-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:24px;margin-bottom:32px}.recent-grid article{border-top:1px solid #67744d;padding:20px 0}.recent-grid a{color:inherit}time{opacity:.6;font-size:12px}h3{font-size:22px}</style>

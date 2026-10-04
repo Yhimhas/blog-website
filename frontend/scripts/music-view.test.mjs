@@ -20,9 +20,9 @@ async function render(t, { status = 'pending', syncErrorCode = null, syncedAt = 
     if (url === '/api/v1/music/playback-sessions') return Response.json({data:{sessionId:'ui-fixture',status:'ready',streamUrl:'/api/v1/music/streams/ui-fixture',durationSeconds:200,seekMode:'restart',capability:playbackCapability}})
     if (url === '/api/v1/music/recommendations/today') return Response.json({ data: { date: '2026-09-30', timezone: 'Asia/Shanghai', status: 'ready', items: [] } })
     if (failLibrary) return new Response(null, { status: 503 })
-    if (url === '/api/v1/music/playlists') return Response.json({ data: playlists })
+    if (url === '/api/v1/music/playlists') return Response.json({ data: playlists,libraryVersion:'1' })
     const tracks = url.includes(encodeURIComponent(target.id)) ? targetTracks : url.includes(encodeURIComponent(manual.id)) ? manualTracks : []
-    return Response.json({ data: tracks, pagination: { total: tracks.length } })
+    return Response.json({ data: tracks, pagination: { total: tracks.length },libraryVersion:'1' })
   })
   const View = {
     ...MusicView,

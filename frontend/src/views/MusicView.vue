@@ -2,18 +2,16 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import MusicIcon from "../components/MusicIcon.vue";
-import MusicSeek from '../components/MusicSeek.vue';
+import MusicSidebar from '../components/MusicSidebar.vue';
+import MusicLibraryPanel from '../components/MusicLibraryPanel.vue';
+import PlayerPanel from '../components/PlayerPanel.vue';
 import { useMusicLibrary } from '../useMusicLibrary';
 import { useMusicPlayer } from '../useMusicPlayer';
 import { migrateFavoriteID, legacyFavorite, missingFavorite, readFavoriteSnapshots } from '../musicFavorites';
 import type { MusicTrack } from '../musicLibraryApi';
-import { playlistSyncFailureMessage } from '../musicLibraryApi';
-const { playlists: platformPlaylists, status: libraryStatus, error: libraryError, reload: loadLibrary } = useMusicLibrary();
+import { usePlaylistStatus } from '../usePlaylistStatus';
+const { playlists: platformPlaylists, status: libraryStatus, error: libraryError, reload: loadLibrary,refreshing,refreshError,updated:libraryUpdated } = useMusicLibrary();
 const player = useMusicPlayer();
-const { state: playerState, message: playerMessage, currentTime, duration, volume } = player;
-const playbackCapability = player.capability;
-const mediaKindLabel = computed(() => playbackCapability.value.mediaKind === 'full' ? '完整音源' : playbackCapability.value.mediaKind === 'preview' ? '试听片段' : '完整性未确认');
-function timeLabel(value: number) { return `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, '0')}`; }
 import { shanghaiDate } from "../musicDaily";
 import { fetchTodayRecommendations } from "../musicApi";
 import { useMusicRecommendations } from "../useMusicRecommendations";
@@ -38,9 +36,9 @@ const tabs = [
   },
 ];
 const backgrounds = [
-  { name: "Aegis", url: "/music-golden-rain.jpeg", focalPoint: "68% 42%" },
-  { name: "Yukari", url: "/music-blue-rain.jpeg", focalPoint: "68% 42%" },
-  { name: "Makoto", url: "/music-pink-rain.jpeg", focalPoint: "50% 42%" },
+  { name: "Aegis", url: "/music-golden-rain.webp", mobile: "/music-golden-rain-mobile.webp", focalPoint: "68% 42%" },
+  { name: "Yukari", url: "/music-blue-rain.webp", mobile: "/music-blue-rain-mobile.webp", focalPoint: "68% 42%" },
+  { name: "Makoto", url: "/music-pink-rain.webp", mobile: "/music-pink-rain-mobile.webp", focalPoint: "50% 42%" },
 ];
 const backgroundChoices = ref<Record<Scene, number>>({
   discover: 0,
@@ -63,32 +61,11 @@ const platforms = [
   { id: 'netease' as const, name: '网易云' },
 ];
 const platformIndex = computed(() => platforms.findIndex(item => item.id === platform.value));
-const trackList = ref<HTMLElement>();
-function resetTrackScroll() {
-  if (trackList.value) trackList.value.scrollTop = 0;
-}
 const selectedId = ref("");
 const favorites = ref<string[]>([]);
 const notice = ref("");
 const selectedPlaylistId = ref('');
-const playlistSyncNotices = computed(() => {
-  if (activeTab.value !== 'library' || libraryStatus.value === 'loading' || libraryError.value) return [];
-  return platformPlaylists.value
-    .filter(item => (platform.value === 'all' || item.platform === platform.value) && item.syncStatus !== 'ready')
-    .map(playlist => {
-      const hasTracks = playlist.tracks.length > 0;
-      switch (playlist.syncStatus) {
-        case 'pending':
-          return { playlist, label: '待同步', message: hasTracks ? '歌单待同步，已收录曲目仍可搜索和选择。' : '歌单已添加，曲目列表待同步。可先前往原站查看。' };
-        case 'running':
-          return { playlist, label: '同步中', message: hasTracks ? '歌单正在同步，已收录曲目仍可搜索和选择。' : '歌单正在同步，曲目列表尚未就绪。可先前往原站查看。' };
-        case 'failed':
-          return { playlist, label: '同步失败', message: playlistSyncFailureMessage(playlist) };
-        default:
-          return { playlist, label: '同步状态未知', message: '暂时无法确认歌单同步状态，请重新加载或前往原站查看。' };
-      }
-    });
-});
+const playlistSyncNotices=usePlaylistStatus(platformPlaylists,activeTab,platform,libraryStatus,libraryError);
 const day = ref(shanghaiDate());
 const localTracks = computed(() => [...new Map(platformPlaylists.value.flatMap(p => p.tracks).map(t => [t.id,t])).values()]);
 const savedRecommendedTracks = ref<MusicTrack[]>([]);
@@ -98,15 +75,16 @@ const { state: recommendationState, recommendations, recommendationDate, localFa
   localTracks: [],
   request: async signal => {
     const result = await fetchTodayRecommendations(signal);
-    return { ...result, timezone: 'Asia/Shanghai' as const, items: result.items.map(track => ({ ...track, embedUrl: '' })) };
+    return { ...result, readiness:result.status, timezone: 'Asia/Shanghai' as const, items: result.items.map(track => ({ ...track, embedUrl: '' })) };
   },
 });
 const recommendationLoading = computed(() => recommendationState.value.status === 'loading');
 const recommendationError = computed(() => recommendationState.value.status === 'error' ? recommendationState.value.message : '');
+const recommendationWaiting=computed(()=>'data' in recommendationState.value&&recommendationState.value.data.readiness==='waiting_candidates');
 const selectedTrack = ref<MusicTrack>();
 const uniqueTracks = computed<MusicTrack[]>(() => [...new Map(
   [...savedRecommendedTracks.value, ...recommendations.value, ...localTracks.value].map(track => [track.id, track]),
-).values()]);
+).values()].map(t=>({...t,removedFromLibrary:['ready','empty'].includes(libraryStatus.value)&&!localTracks.value.some(live=>live.id===t.id)})));
 const currentTrack = computed(
   () =>
     selectedPlaylistId.value ? undefined : (player.track.value || selectedTrack.value || uniqueTracks.value.find((track) => track.id === selectedId.value) ||
@@ -118,7 +96,6 @@ const currentPlaylist = computed(() =>
 const officialUrl = computed(() => currentTrack.value?.url || currentPlaylist.value?.url);
 const currentPlatform = computed(() => currentTrack.value?.platform || currentPlaylist.value?.platform);
 const platformName = computed(() => currentPlatform.value === 'bilibili' ? 'Bilibili' : '网易云音乐');
-const trackQueue = player.queue;
 function openPlaylist(id: string) {
   player.stop();
   selectedPlaylistId.value = id;
@@ -204,7 +181,6 @@ function choose(id: string) {
   selectedTrack.value = uniqueTracks.value.find(track => track.id === id);
   if (selectedTrack.value) void player.play(selectedTrack.value, visibleTracks.value);
 }
-function stepTrack(direction: number) { player.step(direction); }
 function favorite(id: string) {
   favorites.value = favorites.value.includes(id)
     ? favorites.value.filter((item) => item !== id)
@@ -248,7 +224,7 @@ function updateDay() {
   if (document.visibilityState === 'hidden') return;
   const today = shanghaiDate();
   if (today !== day.value) day.value = today;
-  else if (recommendationError.value) void loadRecommendations();
+  else if (recommendationError.value || recommendationState.value.status==='empty') void loadRecommendations();
 }
 let dayTimer: ReturnType<typeof setInterval> | undefined;
 onMounted(() => {
@@ -308,14 +284,7 @@ onBeforeUnmount(() => {
     aria-label="音乐空间"
   >
     <div class="music-backdrops" aria-hidden="true">
-      <img
-        v-for="(item, index) in backgrounds"
-        :key="item.url"
-        :src="item.url"
-        alt=""
-        :style="{ objectPosition: item.focalPoint }"
-        :class="{ 'is-visible': backgroundIndex === index }"
-      />
+      <picture :key="background.url"><source media="(max-width: 700px)" :srcset="background.mobile"><img :src="background.url" alt="" :style="{objectPosition:background.focalPoint}" class="is-visible" decoding="async" /></picture>
     </div>
     <div class="music-screenprint" aria-hidden="true">
       <span>SOUND<br />OF MY<br />DAYS.</span>
@@ -339,299 +308,12 @@ onBeforeUnmount(() => {
     </header>
 
     <div class="music-stage">
-      <aside class="music-menu">
-        <div class="music-menu-heading"></div>
-        <nav
-          class="music-scene-nav"
-          role="tablist"
-          aria-label="音乐栏目"
-          @keydown="moveTab"
-        >
-          <button
-            v-for="(tab, index) in tabs"
-            :id="`music-tab-${tab.id}`"
-            :key="tab.id"
-            type="button"
-            role="tab"
-            :aria-selected="activeTab === tab.id"
-            aria-controls="music-panel"
-            :tabindex="activeTab === tab.id ? 0 : -1"
-            :class="{ 'is-active': activeTab === tab.id }"
-            @click="switchTab(tab.id)"
-          >
-            <span class="music-nav-number">0{{ index + 1 }}</span
-            ><span class="music-nav-label"
-              ><b>{{ tab.en }}</b
-              ><span>{{ tab.label }}</span></span
-            ><span class="music-nav-arrow" aria-hidden="true">↗</span>
-          </button>
-        </nav>
-        <p class="music-scene-caption"></p>
-        <button class="music-background-choice" @click="cycleBackground">
-          <span aria-hidden="true">◈</span> 切换背景 <b>{{ background.name }}</b
-          ><span aria-hidden="true">↗</span>
-        </button>
-      </aside>
+      <MusicSidebar :tabs="tabs" :active-tab="activeTab" :background-name="background.name" @switch-tab="switchTab($event as Scene)" @move-tab="moveTab" @cycle-background="cycleBackground" />
 
-      <div class="music-content-shell">
-        <Transition name="music-panel" mode="out-in">
-          <section
-            :key="activeTab"
-            id="music-panel"
-            class="music-content"
-            role="tabpanel"
-            :aria-labelledby="`music-tab-${activeTab}`"
-          >
-            <div class="music-panel-meta">
-              <span
-                >{{ panelEnglish }} /
-                {{
-                  showingDaily ? (recommendationDate?.replaceAll("-", ".") || "等待服务端日期") : "YOUR SOUND ARCHIVE"
-                }}</span
-              ><span
-                >{{
-                  `${String(visibleTracks.length).padStart(2, "0")} TRACKS`
-                }}
-                </span
-              >
-            </div>
-            <header class="music-panel-heading">
-              <div>
-                <h2>{{ panelTitle }}<span aria-hidden="true">↗</span></h2>
-                <!-- <p>
-                  {{
-                    showingDaily
-                      ? "每天三首，从熟悉的收藏里听见新鲜感。"
-                      : activeTab === "favorites"
-                        ? "那些舍不得跳过的声音。"
-                        : "找到你此刻想听的那一首。"
-                  }}
-                </p> -->
-              </div>
-              <span class="music-panel-star" aria-hidden="true"><MusicIcon name="sparkle" /></span>
-            </header>
-            <label class="music-search"
-              ><MusicIcon name="search" /><input
-                v-model="query"
-                type="search"
-                :placeholder="
-                  activeTab === 'favorites'
-                    ? '搜索我的收藏…'
-                    : '搜索歌名、作者…'
-                "
-                aria-label="搜索音乐"
-              /><span aria-hidden="true">SEARCH</span></label
-            >
-            <div
-              v-if="activeTab !== 'discover'"
-              class="music-platform-filter"
-              aria-label="筛选来源"
-            >
-              <div class="music-platform-switch" :style="{ '--platform-index': platformIndex }">
-              <span class="music-platform-indicator" aria-hidden="true" />
-              <button
-                v-for="item in platforms"
-                :key="item.id"
-                :aria-pressed="platform === item.id"
-                @click="platform = item.id"
-              >
-                {{ item.name }}
-              </button>
-              </div>
-              <span>{{
-                activeTab === "favorites"
-                  ? `${favoriteCount} 首收藏`
-                  : `${uniqueTracks.length} 首收录`
-              }}</span>
-            </div>
-            <div
-              ref="trackList"
-              :class="['music-track-list', { 'is-daily': showingDaily }]"
-              aria-live="polite"
-              :aria-busy="showingDaily && recommendationLoading"
-            >
-              <Transition name="music-source" mode="out-in" @before-enter="resetTrackScroll">
-              <div :key="platform" class="music-source-results">
-              <div v-for="item in playlistSyncNotices" :key="item.playlist.id" class="music-playlist-status" role="status">
-                <strong>{{ item.playlist.title }} · {{ item.label }}</strong>
-                <p>{{ item.message }}</p>
-                <div class="music-playlist-actions">
-                  <button @click="openPlaylist(item.playlist.id)">选择此歌单</button>
-                  <button @click="loadLibrary">重新加载</button>
-                  <a :href="item.playlist.url" target="_blank" rel="noopener noreferrer">在{{ item.playlist.platform === 'netease' ? '网易云' : 'Bilibili' }}查看歌单 ↗</a>
-                </div>
-              </div>
-              <article
-                v-for="(track, index) in visibleTracks"
-                :key="track.id"
-                :class="[
-                  'music-track',
-                  { 'is-selected': player.track.value?.id === track.id },
-                ]"
-              >
-                <button
-                  class="music-track-pick"
-                  :aria-label="`选择曲目：${track.title}`"
-                  :aria-current="selectedId === track.id ? 'true' : undefined"
-                  @click="choose(track.id)"
-                >
-                  <span class="music-track-number">{{
-                    String(index + 1).padStart(2, "0")
-                  }}</span
-                  ><span class="music-track-copy"
-                    ><span v-if="showingDaily" class="music-daily-tag">{{
-                      ["TODAY’S OPENING", "A LITTLE DETOUR", "ONE MORE REPEAT"][
-                        index
-                      ]
-                    }}</span
-                    ><strong>{{ track.title }}</strong
-                    ><small
-                      >{{ track.artist }} <span>/</span>
-                      {{
-                        track.platform === "bilibili"
-                          ? "Bilibili"
-                          : "网易云音乐"
-                      }}</small
-                    ></span
-                  ><span aria-hidden="true">↗</span>
-                </button>
-                <button
-                  class="music-favorite"
-                  :aria-label="`${favorites.includes(track.id) ? '取消收藏' : '收藏'}：${track.title}`"
-                  :aria-pressed="favorites.includes(track.id)"
-                  @click="favorite(track.id)"
-                >
-                  <MusicIcon name="heart" />
-                </button>
-              </article>
-              <div v-if="!showingDaily && libraryStatus === 'loading'" class="music-empty">正在加载音乐库…</div>
-              <div v-if="!showingDaily && libraryError" class="music-empty"><p>{{ libraryError }}</p><button @click="loadLibrary">重新加载</button></div>
-              <div v-if="!visibleTracks.length && (showingDaily || (libraryStatus !== 'loading' && !libraryError))" class="music-empty">
-                <span aria-hidden="true">{{
-                  activeTab === "favorites" ? "♡" : "↗"
-                }}</span>
-                <h3>
-                  {{
-                    showingDaily ? (recommendationLoading ? '正在加载每日推荐' : recommendationError ? '今日推荐暂不可用' : '今天暂无推荐曲目') : searching
-                      ? "暂时没有找到这段旋律"
-                      : platform === "netease" && activeTab === 'favorites'
-                        ? "还没有收藏的网易云曲目"
-                        : activeTab === "favorites"
-                          ? "下一次心动，留在这里"
-                          : "歌单正在等待第一首歌"
-                  }}
-                </h3>
-                <p>
-                  {{
-                    showingDaily ? (recommendationLoading ? '稍等片刻，正在获取今天的歌单。' : recommendationError || '暂时没有可推荐的曲目，可以先逛逛音乐库。') : searching
-                      ? "换一个歌名或作者试试。"
-                      : activeTab === "favorites"
-                        ? "点击曲目旁的爱心，就能在这里再次遇见。"
-                        : "试试其他来源，或稍后再来。"
-                  }}
-                </p>
-                <button v-if="showingDaily && recommendationError && !recommendationLoading" @click="loadRecommendations">重新加载 ↗</button>
-                <button
-                  v-if="
-                    activeTab === 'favorites' &&
-                    !searching &&
-                    platform === 'all'
-                  "
-                  @click="switchTab('discover')"
-                >
-                  去发现音乐 ↗</button
-                ><button v-if="searching" @click="query = ''">
-                  清空搜索 ↗
-                </button>
-              </div>
-              </div>
-              </Transition>
-            </div>
-            <footer class="music-panel-footer">
-              <span>{{
-                showingDaily
-                  ? (localFallback ? "开发期本地 fallback · 非 API 推荐" : "服务端每日推荐 · Asia/Shanghai")
-                  : "所有喜欢，都值得被记住。"
-              }}</span
-              ><span aria-hidden="true">LISTEN / REPEAT</span>
-            </footer>
-          </section>
-        </Transition>
-      </div>
+      <MusicLibraryPanel :sources="platformPlaylists" v-model:query="query" v-model:platform="platform" :active-tab="activeTab" :panel-english="panelEnglish" :panel-title="panelTitle" :showing-daily="showingDaily" :recommendation-date="recommendationDate" :recommendation-loading="recommendationLoading" :recommendation-waiting="recommendationWaiting" :recommendation-error="recommendationError" :local-fallback="localFallback" :platforms="platforms" :platform-index="platformIndex" :favorite-count="favoriteCount" :unique-count="uniqueTracks.length" :library-status="libraryStatus" :library-error="libraryError" :visible-tracks="visibleTracks" :playlist-sync-notices="playlistSyncNotices" :selected-id="selectedId" :favorites="favorites" :library-updated="libraryUpdated" :refresh-error="refreshError" :refreshing="refreshing" @choose="choose" @favorite="favorite" @open="openPlaylist" @reload="loadLibrary()" @recommendations="loadRecommendations" @switch-tab="switchTab" />
     </div>
 
-    <section class="music-player" aria-label="曲目信息与控制" aria-describedby="music-playback-status">
-      <div class="music-player-strip">
-        <div class="music-player-title" aria-live="polite">
-          <span>{{ currentTrack ? "当前曲目" : currentPlaylist ? "当前歌单" : "尚未选择曲目" }}</span>
-          <h2>{{ currentTrack?.title || currentPlaylist?.title || "选择一首，开始今天的旋律" }}</h2>
-          <div v-if="officialUrl" class="music-player-attribution">
-            <span v-if="currentTrack">{{ currentTrack.artist }} · </span>
-            <span>{{ platformName }} · </span>
-            <a
-            :href="officialUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            >{{ currentTrack ? (currentPlatform === 'bilibili' ? '原视频' : '原曲目') : '原歌单' }} ↗</a
-          >
-          </div>
-        </div>
-        <div class="music-player-controls">
-          <button :disabled="!currentTrack || playerState === 'preparing'" @click="player.track.value ? player.toggle() : currentTrack && choose(currentTrack.id)">{{ playerState === 'playing' || playerState === 'buffering' ? '暂停' : playerState === 'blocked' ? '继续播放' : '播放' }}</button>
-          <button :disabled="!player.track.value" @click="player.stop">停止</button>
-          <button v-if="playerState === 'error' && player.track.value" @click="player.play(player.track.value, player.queue.value)">重新播放</button>
-          <button
-            :disabled="!currentTrack"
-            class="music-favorite"
-            :aria-label="
-              currentTrack && favorites.includes(currentTrack.id)
-                ? '取消收藏当前曲目'
-                : '收藏当前曲目'
-            "
-            :aria-pressed="
-              !!currentTrack && favorites.includes(currentTrack.id)
-            "
-            @click="currentTrack && favorite(currentTrack.id)"
-          >
-            <MusicIcon name="heart" />
-          </button>
-          <button
-            :disabled="trackQueue.length < 2"
-            aria-label="上一首"
-            @click="stepTrack(-1)"
-          >
-            <MusicIcon name="previous" />
-          </button>
-          <a
-            v-if="officialUrl"
-            class="music-player-open"
-            :href="officialUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <span>在{{ platformName }}打开 ↗</span>
-          </a>
-          <button
-            :disabled="trackQueue.length < 2"
-            aria-label="下一首"
-            @click="stepTrack(1)"
-          >
-            <MusicIcon name="next" />
-          </button>
-        </div>
-      </div>
-      <div class="music-playback-progress">
-        <MusicSeek />
-        <label>音量 <input type="range" min="0" max="1" step="0.05" :value="volume" @input="player.setVolume(Number(($event.target as HTMLInputElement).value))" /></label>
-      </div>
-      <p id="music-playback-status" class="music-player-status">
-        {{ playerMessage }}
-      </p>
-      <p v-if="player.track.value" class="music-player-status" aria-live="polite">
-        {{ mediaKindLabel }}
-        <span v-if="playbackCapability.mediaKind === 'preview' && playbackCapability.previewStartSeconds !== null && playbackCapability.previewEndSeconds !== null"> · {{ timeLabel(playbackCapability.previewStartSeconds) }}–{{ timeLabel(playbackCapability.previewEndSeconds) }}</span>
-      </p>
-    </section>
+    <PlayerPanel :current-track="currentTrack" :current-playlist="currentPlaylist" :official-url="officialUrl" :current-platform="currentPlatform" :platform-name="platformName" :favorites="favorites" @choose="choose" @favorite="favorite" />
     <p v-if="notice" class="music-notice" role="status">{{ notice }}</p>
     <footer class="music-colophon">
       <span>YHIMHAS / A MOMENT TO LISTEN</span><span>{{ day }} · SHANGHAI</span

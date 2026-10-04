@@ -77,7 +77,7 @@ export function seoAssets(template: string, origin: string, posts: SeoArticle[],
       `${nav}<main><article><h1>${escapeHtml(post.title)}</h1><p>${escapeHtml(page.description)}</p><time datetime="${escapeHtml(post.publishedAt)}">${escapeHtml(post.publishedAt)}</time>${renderMarkdown(post.contentMarkdown)}</article></main>`)
     urls.push({ loc: origin + page.path, lastmod: post.updatedAt })
   }
-  for (const path of ['/login', '/admin', '/admin/local', '/404']) {
+  for (const path of ['/login', '/admin', '/admin/local', '/admin/music', '/404']) {
     const page = routeSeo(path)
     assets[path === '/404' ? '404.html' : `${path.slice(1)}/index.html`] = renderPage(template, page, origin, `${nav}<main><h1>${escapeHtml(page.title)}</h1></main>`)
   }

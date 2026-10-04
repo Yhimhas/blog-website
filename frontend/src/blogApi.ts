@@ -5,7 +5,7 @@ export interface PublicPost {
   id: string; slug: string; title: string; summary: string
   category: Term | null; tags: Term[]; publishedAt: string; updatedAt: string
 }
-export interface PostDetail extends PublicPost { contentMarkdown: string }
+export interface PostDetail extends PublicPost { contentMarkdown: string; previous?:{slug:string;title:string}|null;next?:{slug:string;title:string}|null }
 export interface PostInput {
   slug: string; title: string; summary: string; contentMarkdown: string
   categoryId: string | null; tagIds: string[]
@@ -28,6 +28,7 @@ export class ApiError extends Error {
   }
 }
 let csrf = ''
+export { request as sessionRequest }
 function validSeoPublication(value: unknown): value is SeoPublication {
   if (!value || typeof value !== 'object') return false
   const data = value as Partial<SeoPublication>

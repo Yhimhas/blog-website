@@ -22,7 +22,7 @@ function object(value: unknown): Record<string, unknown> {
 export function parseRecommendations(payload: unknown): { date: string; items: RecommendedTrack[] } {
   const data = object(object(payload).data)
   if (typeof data.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(data.date) ||
-    data.timezone !== 'Asia/Shanghai' || data.status !== 'ready' || !Array.isArray(data.items)) {
+    data.timezone !== 'Asia/Shanghai' || !['ready','waiting_candidates'].includes(String(data.status)) || !Array.isArray(data.items) || (data.status==='waiting_candidates'&&data.items.length>0)) {
     throw new Error('Invalid recommendation response')
   }
   const seen = new Set<string>()
@@ -60,5 +60,12 @@ export async function fetchTodayRecommendations(signal?: AbortSignal) {
     }
     throw new RecommendationError('推荐暂时无法加载，请稍后重试。')
   }
-  return parseRecommendations(await response.json())
+  const payload=await response.json()
+  return {...parseRecommendations(payload),status:payload.data.status as 'ready'|'waiting_candidates'}
+}
+export async function fetchRecommendationsForDate(date:string,signal?:AbortSignal){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw new RecommendationError('日期无效');
+ const response=await fetch(`/api/v1/music/recommendations?date=${encodeURIComponent(date)}`,{signal,cache:'no-store'});
+ if(response.status===404)return {date,items:[] as RecommendedTrack[]};
+ if(!response.ok)throw new RecommendationError('历史推荐暂时无法加载，请稍后重试。');return parseRecommendations(await response.json());
 }

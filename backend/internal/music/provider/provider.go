@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"errors"
+	"net"
 	"net/url"
 	"regexp"
 	"strings"
@@ -49,6 +50,10 @@ func Code(err error) string {
 		return string(failure)
 	}
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return "UPSTREAM_TIMEOUT"
+	}
+	var network net.Error
+	if errors.As(err, &network) && network.Timeout() {
 		return "UPSTREAM_TIMEOUT"
 	}
 	return "UPSTREAM_UNAVAILABLE"

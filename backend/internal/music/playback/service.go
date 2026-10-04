@@ -74,6 +74,7 @@ func (r Resolvers) Resolve(ctx context.Context, t provider.Track) (Audio, error)
 }
 
 type Options struct {
+	PublicResolver                                                                     Resolver
 	FFmpeg                                                                             string
 	ForceTranscode                                                                     bool
 	Policy                                                                             Policy

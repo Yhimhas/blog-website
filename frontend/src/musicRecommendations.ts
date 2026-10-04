@@ -6,6 +6,7 @@ export interface RecommendationTrack extends PlatformTrack {
 }
 
 export interface DailyRecommendations {
+  readiness?:'ready'|'waiting_candidates'
   date: string
   timezone: 'Asia/Shanghai'
   items: RecommendationTrack[]
@@ -42,7 +43,7 @@ export function parseRecommendations(payload: unknown): DailyRecommendations {
   const date = requiredString(data.date)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
       new Date(date).toISOString().slice(0, 10) !== date || data.timezone !== 'Asia/Shanghai' ||
-      data.status !== 'ready' || !Array.isArray(data.items)) {
+      !['ready','waiting_candidates'].includes(String(data.status)) || !Array.isArray(data.items) || (data.status==='waiting_candidates'&&data.items.length>0)) {
     throw new Error('推荐快照尚未就绪或格式不正确。')
   }
   const ids = new Set<string>()

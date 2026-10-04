@@ -20,14 +20,23 @@ func Import(ctx context.Context, db *gorm.DB, source Source, items []provider.Tr
 	if source.Provider == "netease" && (!provider.Decimal.MatchString(source.ExternalID) || source.ID != "netease:"+source.ExternalID) {
 		return provider.InvalidSource
 	}
+	ref, err := provider.ParseSource(source.SourceURL)
+	if err != nil || ref.Provider != source.Provider || ref.ExternalID != source.ExternalID || source.ID != source.Provider+":"+source.ExternalID {
+		return provider.InvalidSource
+	}
 	if err := provider.Validate(items, source.Provider); err != nil {
 		return err
 	}
 	return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := LockLibrary(tx); err != nil {
+			return err
+		}
 		source.Enabled = true
 		source.SyncStatus = "pending"
 		source.SnapshotHash = ""
 		source.SyncedAt = nil
+		source.ConfigVersion = 1
+		source.SyncIntervalSeconds = 1800
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&source).Error; err != nil {
 			return err
 		}
@@ -44,10 +53,12 @@ func Import(ctx context.Context, db *gorm.DB, source Source, items []provider.Tr
 		if err := tx.Model(&Source{}).Where("id=?", source.ID).Updates(map[string]any{"title": source.Title, "source_url": source.SourceURL, "embed_url": source.EmbedURL, "enabled": true}).Error; err != nil {
 			return err
 		}
-		run := Run{ID: auth.Token(), SourceID: source.ID, Status: "running", StartedAt: time.Now().UTC(), RequestID: "local-import"}
+		run := Run{ID: auth.Token(), SourceID: source.ID, Status: "running", StartedAt: time.Now().UTC(), RequestID: "local-import", TriggerKind: "import", LeaseToken: auth.Token()}
 		if err := tx.Create(&run).Error; err != nil {
 			return err
 		}
-		return (&Service{DB: tx}).ReplaceSnapshot(ctx, source, run, items)
+		current.publicChanged = !current.Enabled || current.SourceURL != source.SourceURL || current.Title != source.Title
+		current.Enabled = true
+		return (&Service{DB: tx}).commitSnapshot(ctx, current, run, provider.Snapshot{RemoteTitle: &source.Title, Tracks: items, RemoteCount: len(items), ObservedCount: len(items), EmptyConfirmed: len(items) == 0})
 	})
 }

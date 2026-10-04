@@ -5,6 +5,8 @@ import (
 	"blog-website/backend/internal/auth"
 	"blog-website/backend/internal/music"
 	"blog-website/backend/internal/music/provider"
+	"blog-website/backend/internal/music/provider/bilibili"
+	"blog-website/backend/internal/music/provider/netease"
 	"blog-website/backend/internal/storage"
 	"blog-website/backend/migrations"
 	"context"
@@ -27,13 +29,50 @@ func main() {
 }
 func run() error {
 	if len(os.Args) < 2 {
-		return errors.New("usage: go run ./cmd/manage migrate|create-admin|create-user|import-music <file.json>")
+		return errors.New("usage: go run ./cmd/manage migrate|create-admin|create-user|import-music <file.json>|import-bilibili <file.json>|sync-music <sourceId>")
 	}
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
 		return errors.New("DATABASE_URL is required")
 	}
 	switch os.Args[1] {
+	case "sync-music":
+		if len(os.Args) != 3 {
+			return errors.New("sync-music requires sourceId")
+		}
+		db, err := storage.Open(dsn)
+		if err != nil {
+			return err
+		}
+		pool, _ := db.DB()
+		defer pool.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 110*time.Second)
+		defer cancel()
+		s := music.New(db, provider.Registry{"netease": netease.New(), "bilibili": bilibili.NewMetadata()}, ctx)
+		defer s.Stop()
+		r, err := s.StartSync(ctx, os.Args[2], "manage")
+		if err != nil {
+			return err
+		}
+		tick := time.NewTicker(time.Second)
+		defer tick.Stop()
+		for r.Status == "running" {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-tick.C:
+			}
+			r, err = s.GetRun(ctx, r.ID)
+			if err != nil {
+				return err
+			}
+		}
+		b, _ := json.Marshal(r)
+		fmt.Println(string(b))
+		if r.Status == "failed" {
+			return errors.New("sync failed; previous snapshot preserved")
+		}
+		return nil
 	case "import-bilibili":
 		if len(os.Args) != 3 {
 			return errors.New("import-bilibili requires snapshot JSON")

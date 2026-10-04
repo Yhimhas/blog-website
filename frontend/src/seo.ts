@@ -9,6 +9,7 @@ export const publicPages: Record<string, { title: string; description: string }>
   '/': { title: '首页', description: siteDescription },
   '/blog': { title: '博客', description: '阅读 Yhimhas 的开发笔记与生活随记，记录探索过程与日常灵感。' },
   '/music': { title: '音乐', description: 'Yhimhas 的音乐空间，收藏喜欢的音乐，发现每日推荐。' },
+  '/music/history': { title: '推荐历史',description:'浏览最近 30 天的每日推荐，重访听过的旋律。' },
   '/about': { title: '关于', description: '关于 Yhimhas，以及这个记录、探索和保持好奇的个人网站。' },
 }
 export interface SeoPage {
@@ -17,7 +18,7 @@ export interface SeoPage {
 export function routeSeo(path: string): SeoPage {
   const clean = path.split(/[?#]/)[0]!.replace(/\/+$/, '') || '/'
   const page = publicPages[clean]
-  const privateTitles: Record<string, string> = { '/login': '用户登录', '/admin': '文章管理', '/admin/local': '本地草稿' }
+  const privateTitles: Record<string, string> = { '/login': '用户登录', '/admin': '文章管理', '/admin/local': '本地草稿', '/admin/music':'音乐管理' }
   return { ...(page || { title: privateTitles[clean] || (clean.startsWith('/blog/') ? '文章' : '页面不存在'), description: siteDescription }),
     path: clean, noindex: !page && !/^\/blog\/[a-z0-9]+(-[a-z0-9]+)*$/.test(clean) }
 }

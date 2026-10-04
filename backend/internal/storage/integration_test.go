@@ -97,6 +97,15 @@ func testDB(t *testing.T) *gorm.DB {
 	if err = isolated.Exec(string(seoSQL)).Error; err != nil {
 		t.Fatal(err)
 	}
+	for _, name := range []string{"000007_music_sync_jobs.up.sql", "000008_recommendation_readiness.up.sql"} {
+		content, e := migrations.Files.ReadFile(name)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = isolated.Exec(string(content)).Error; e != nil {
+			t.Fatal(e)
+		}
+	}
 	return isolated
 }
 func TestPostgresContracts(t *testing.T) {

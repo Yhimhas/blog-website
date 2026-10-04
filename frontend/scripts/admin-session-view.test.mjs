@@ -49,6 +49,26 @@ function editBoth(state) {
   Object.assign(state.termForm, { name: '未保存分类', slug: 'unsaved-category' })
 }
 
+test('opt-in autosave preserves input typed during a request and never publishes',async t=>{
+ let complete;const writes=[]
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  if(url==='/api/v1/admin/seo')return Response.json({data:receipt});writes.push([url,options.method,JSON.parse(options.body)]);return new Promise(resolve=>complete=resolve)
+ })
+ const {state}=await renderScenario(t,async state=>{
+  state.fill(structuredClone(post));state.form.title='自动修订';await state.autoSaveRevision();assert.equal(writes.length,0,'default is off');state.autoSaveEnabled.value=true
+  const pending=state.autoSaveRevision();await new Promise(r=>setImmediate(r));assert.equal(state.autoSaving.value,true);assert.equal(state.busy.value,false,'editor remains available');state.form.title='请求期间继续写作';await state.save();assert.equal(writes.length,1)
+  complete(Response.json({data:{...post,version:3}}));await pending;assert.equal(state.form.title,'请求期间继续写作');assert.equal(state.selected.value.version,3);assert.equal(state.dirty.value,true);assert.equal(JSON.parse(state.snapshot.value).title,'自动修订')
+ })
+ assert.equal(writes[0][0],'/api/v1/admin/posts/post');assert.equal(writes[0][1],'PATCH');assert.equal(state.autoSaving.value,false)
+})
+test('autosave stops on conflict or expired login without clearing input',async t=>{
+ for(const status of [409,401])await t.test(String(status),async t=>{
+  let writes=0;t.mock.method(globalThis,'fetch',async(url)=>{if(url==='/api/v1/admin/seo')return Response.json({data:receipt});writes++;return failure(status,status===409?'CONFLICT':'UNAUTHORIZED')})
+  const {state}=await renderScenario(t,async state=>{state.fill(structuredClone(post));state.form.title='保留输入';state.autoSaveEnabled.value=true;await state.autoSaveRevision();await state.autoSaveRevision();assert.equal(writes,1);assert.equal(state.autoSavePaused.value,true);assert.equal(state.form.title,'保留输入');assert.equal(state.selected.value.version,2)})
+  assert.equal(status===409?state.conflict.value:!state.authenticated.value,true)
+ })
+})
+
 function assertLeaveProtection(state) {
   assert.equal(state.allowedToLeave(), false)
   let prevented = false

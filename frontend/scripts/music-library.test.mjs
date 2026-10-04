@@ -7,11 +7,11 @@ const rawTrack = id => ({ id: `netease:${id}`, title: `song ${id}`, provider: 'n
 function libraryMock(t, pages) {
   let requests = 0
   t.mock.method(globalThis, 'fetch', async url => {
-    if (url === '/api/v1/music/playlists') return Response.json({ data: [playlist] })
+    if (url === '/api/v1/music/playlists') return Response.json({ data: [playlist], libraryVersion:'1' })
     assert.ok(url.includes(encodeURIComponent(playlist.id)))
     const page = pages[requests++]
     assert.ok(page, 'no unexpected pagination request')
-    return Response.json(page)
+    return Response.json({...page,libraryVersion:'1'})
   })
   return () => requests
 }

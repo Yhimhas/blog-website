@@ -82,7 +82,7 @@ test('navigation cancellation aborts stale requests', async (t) => {
 
 test('public rendering and preview escape HTML and reject executable links', () => {
   const html = renderMarkdown('# 标题\n\n<script>alert(1)</script>\n\n[x](javascript:alert(1))\n\n![x](data:text/html;base64,WA==)')
-  assert.match(html, /<h1>标题<\/h1>/)
+  assert.match(html, /<h1 id="heading-标题">标题<\/h1>/)
   assert.doesNotMatch(html, /<script|href="javascript:|src="data:text\/html/)
   assert.match(html, /&lt;script&gt;/)
 })

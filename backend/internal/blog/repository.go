@@ -2,6 +2,7 @@ package blog
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"gorm.io/gorm"
@@ -73,13 +74,43 @@ func (r Repository) Public(ctx context.Context, p Record) (Summary, error) {
 	return v, err
 }
 func (r Repository) FindPublic(ctx context.Context, slug string) (Detail, error) {
+	var out Detail
+	err := r.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var e error
+		out, e = (Repository{DB: tx}).findPublic(ctx, slug)
+		return e
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	return out, err
+}
+func (r Repository) findPublic(ctx context.Context, slug string) (Detail, error) {
 	var p Record
 	err := r.DB.WithContext(ctx).Where("slug=? AND status='published' AND published_at IS NOT NULL", slug).Take(&p).Error
 	if err != nil {
 		return Detail{}, err
 	}
 	v, err := r.Public(ctx, p)
-	return Detail{Summary: v, ContentMarkdown: p.ContentMarkdown}, err
+	if err != nil {
+		return Detail{}, err
+	}
+	out := Detail{Summary: v, ContentMarkdown: p.ContentMarkdown}
+	for _, direction := range []string{"previous", "next"} {
+		operator, order := "<", "published_at DESC,id DESC"
+		if direction == "next" {
+			operator, order = ">", "published_at,id"
+		}
+		var rows []AdjacentPost
+		if e := r.DB.WithContext(ctx).Model(&Record{}).Select("slug,title").Where("status='published' AND published_at IS NOT NULL AND (published_at,id) "+operator+" (?,?)", p.PublishedAt, p.ID).Order(order).Limit(1).Scan(&rows).Error; e != nil {
+			return out, e
+		}
+		if len(rows) > 0 {
+			if direction == "previous" {
+				out.Previous = &rows[0]
+			} else {
+				out.Next = &rows[0]
+			}
+		}
+	}
+	return out, nil
 }
 func escapedSearch(s string) string {
 	return "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(s) + "%"

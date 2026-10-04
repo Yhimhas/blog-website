@@ -4,6 +4,7 @@ import { effectScope, createRenderer, h, nextTick } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { useMusicPlayer, provideMusicPlayer } from '../src/useMusicPlayer.ts'
 import { fetchMusicLibrary } from '../src/musicLibraryApi.ts'
+import {useMusicLibrary} from '../src/useMusicLibrary.ts'
 import { parseCapability, PlaybackError } from '../src/musicPlaybackApi.ts'
 class AudioMock extends EventTarget {
  static instances=[]; paused=true; currentTime=0; duration=80; volume=1; ended=false; src=''
@@ -14,7 +15,25 @@ class AudioMock extends EventTarget {
 }
 const track={id:'bilibili:BV1a4MS67Eey:1',title:'one',artist:'author',platform:'bilibili',playlistId:'p',url:'https://www.bilibili.com/video/BV1a4MS67Eey/',availability:'unknown'}
 const session=id=>({sessionId:id,status:'ready',streamUrl:`/api/v1/music/streams/${id}`,durationSeconds:80,seekMode:'none',expiresAt:new Date(Date.now()+60000).toISOString()})
-const response=data=>new Response(JSON.stringify({data}),{headers:{'Content-Type':'application/json'}})
+const response=data=>new Response(JSON.stringify({data,libraryVersion:'1'}),{headers:{'Content-Type':'application/json'}})
+
+test('a successful background library refresh leaves paused audio, volume and the original queue intact',async t=>{
+ globalThis.Audio=AudioMock;AudioMock.reject=false;let version='1'
+ t.mock.method(globalThis,'fetch',async(url,options)=>{if(url.endsWith('/stop'))return new Response(null,{status:204});if(url.endsWith('/playlists'))return Response.json({data:[{id:'bilibili:1',provider:'bilibili',title:'list',sourceUrl:'https://space.bilibili.com/1/favlist?fid=1',syncStatus:'ready'}],libraryVersion:version});if(url.includes('/tracks?'))return Response.json({data:[{id:track.id,provider:'bilibili',title:version==='1'?'old title':'new title',sourceUrl:track.url,availability:'unknown'}],pagination:{total:1},libraryVersion:version});return response(session('preserved'))})
+ const scope=effectScope();t.after(()=>scope.stop());const {lib,p}=scope.run(()=>({lib:useMusicLibrary(),p:useMusicPlayer()}));await lib.reload();p.setVolume(.21);await p.play({...track,title:'old title'},[track]);await p.toggle();const audio=AudioMock.instances.at(-1),instances=AudioMock.instances.length;version='2';await lib.reload(false)
+ assert.equal(lib.playlists.value[0].tracks[0].title,'new title');assert.equal(p.state.value,'paused');assert.equal(p.track.value.title,'old title');assert.equal(p.queue.value[0].id,track.id);assert.equal(p.volume.value,.21);assert.equal(audio.src,'/api/v1/music/streams/preserved');assert.equal(AudioMock.instances.length,instances)
+})
+
+test('queue editing, preference memory and playback modes preserve preview and error boundaries',async t=>{
+ const saved=new Map();const old=globalThis.localStorage;globalThis.localStorage={getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};t.after(()=>{globalThis.localStorage=old});
+ globalThis.Audio=AudioMock;AudioMock.reject=false;let creates=0;globalThis.fetch=async(url,options)=>{if(url.endsWith('/stop'))return new Response(null,{status:204});if(options.method==='POST')creates++;return response(session(`modes-${creates}`))}
+ const scope=effectScope(),p=scope.run(()=>useMusicPlayer());t.after(()=>scope.stop());const second={...track,id:'second'},third={...track,id:'third'};
+ p.setVolume(.25);p.setMode('loop');await p.play(track,[track,second]);p.playNext(third);assert.deepEqual(p.queue.value.map(t=>t.id),[track.id,'third','second']);p.removeFromQueue('second');assert.equal(p.track.value.id,track.id);assert.equal(p.queue.value.length,2)
+ await p.play(third,[track,third]);AudioMock.instances.at(-1).dispatchEvent(new Event('ended'));await new Promise(r=>setImmediate(r));assert.equal(p.track.value.id,track.id)
+ p.setMode('single');AudioMock.instances.at(-1).dispatchEvent(new Event('ended'));await new Promise(r=>setImmediate(r));assert.equal(p.track.value.id,track.id)
+ const scope2=effectScope(),restored=scope2.run(()=>useMusicPlayer());assert.equal(restored.volume.value,.25);assert.equal(restored.mode.value,'single');scope2.stop()
+ const before=creates;AudioMock.instances.at(-1).dispatchEvent(new Event('error'));await new Promise(r=>setImmediate(r));assert.equal(creates,before);assert.equal(p.state.value,'error')
+})
 test('late creation cannot replace latest audio; stop releases source',async()=>{
  globalThis.Audio=AudioMock;let resolveFirst;let calls=0;const stops=[]
  globalThis.fetch=async(url,options)=>{if(url.endsWith('/stop')){stops.push(url);return new Response(null,{status:204})};if(options.method==='POST'){calls++;if(calls===1)return new Promise(r=>resolveFirst=r);return response(session('second'))};return response(session('second'))}
@@ -27,7 +46,7 @@ test('autoplay rejection is visible; media error does not skip songs',async()=>{
 })
 test('library reads remaining pages instead of searching first page only',async()=>{
  let pages=0;const raw={id:track.id,title:'one',provider:'bilibili',sourceUrl:track.url,availability:'unknown'}
- globalThis.fetch=async url=>{if(url.endsWith('/playlists'))return response([{id:'p',provider:'bilibili',title:'p',sourceUrl:'https://space.bilibili.com/1/favlist?fid=1',syncStatus:'ready'}]);pages++;return new Response(JSON.stringify({data:[{...raw,id:`t${pages}`}],pagination:{total:2}}))}
+ globalThis.fetch=async url=>{if(url.endsWith('/playlists'))return response([{id:'p',provider:'bilibili',title:'p',sourceUrl:'https://space.bilibili.com/1/favlist?fid=1',syncStatus:'ready'}]);pages++;return new Response(JSON.stringify({data:[{...raw,id:`t${pages}`}],pagination:{total:2},libraryVersion:'1'}))}
  const data=await fetchMusicLibrary(new AbortController().signal);assert.equal(pages,2);assert.equal(data[0].tracks.length,2)
 })
 
