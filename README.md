@@ -6,11 +6,12 @@
 
 ## 当前进度
 
-统一入口：[项目当前状态与文档导航](docs/project-status.md)。已实现博客发布与修订、归档和分类标签管理、账号权限、歌单同步、每日推荐、跨页面音乐播放与进度定位，以及 SEO 静态快照。生产部署和剩余验收以状态文档为准。
+已实现博客发布与修订、归档和分类标签管理、账号权限、双平台歌单自动同步、每日推荐与历史、跨页面音乐播放与进度定位，以及 SEO 静态快照。可从[项目状态与文档导航](docs/project-status.md)查阅专题文档，后续上线范围见 [2026-10-05 部署验收](docs/music-deployment-validation-20261005.md)。
 
 ## 开发与操作入口
 
-- [歌单自动同步与下一阶段功能方案](docs/music-sync-and-feature-roadmap-20261004.md)：待实施的同步架构、功能优先级、布局前准备与验收。
+- [工程质量提升技术方案](docs/engineering-quality-improvement-20261213.md)涵盖发布可靠性、接口契约、数据一致性、性能和自动化验收，按优先级列出实施任务。
+- [歌单自动同步原方案](docs/music-sync-and-feature-roadmap-20261004.md)与[音乐和阅读功能实施记录](docs/music-roadmap-implementation-20261004.md)。
 - [Docker 部署与回退手册](docs/docker-deployment.md)与[本次部署验收](docs/docker-deployment-validation-20261003.md)：当前 Tailscale HTTPS 入口、自启、备份和回退。
 - [前端 README](frontend/README.md)：开发启动、页面行为与构建。
 - [后端 README](backend/README.md)：环境、迁移、账号、API 和测试。
