@@ -974,6 +974,7 @@
           }
         },
         "responses": {
+          "413": { "description": "请求体超过 2 MiB，代理可能返回 HTML。" },
           "201": {
             "description": "创建 draft；标题不能为空白；长度 maxLength 为 Unicode 字符数，正文按 UTF-8 字节。",
             "headers": {
@@ -1205,6 +1206,7 @@
           }
         },
         "responses": {
+          "413": { "description": "请求体超过 2 MiB，代理可能返回 HTML。" },
           "200": {
             "description": "省略字段保持不变；categoryId:null 清空分类，tagIds:[] 清空标签；其他字段不接受 null。version 原子递增；过期返回 409。slug 创建后不修改。",
             "headers": {

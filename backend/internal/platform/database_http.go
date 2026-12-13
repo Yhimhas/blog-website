@@ -327,6 +327,11 @@ func decode(c *gin.Context, dst any) bool {
 		return false
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 2*1024*1024))
+	var oversized *http.MaxBytesError
+	if errors.As(err, &oversized) {
+		apiFail(c, 413, "BODY_TOO_LARGE", "请求体超过 2 MiB")
+		return false
+	}
 	if err != nil || !utf8.Valid(body) || bytes.Equal(bytes.TrimSpace(body), []byte("null")) {
 		apiFail(c, 400, "INVALID_BODY", "JSON 无效或请求体过大")
 		return false

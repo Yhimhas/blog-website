@@ -33,7 +33,7 @@ async function renderScenario(t, scenario) {
     await scenario(state)
     return state
   } }
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/admin', component: View }, { path: '/blog', component: {} }, { path: '/blog/:slug', component: {} }, { path: '/admin/local', component: {} }, { path: '/login', component: {} }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/admin', component: View }, { path: '/blog', component: {} }, { path: '/blog/:slug', component: {} }, { path: '/admin/local', component: {} }, { path: '/admin/music', component: {} }, { path: '/login', component: {} }] })
   await router.push('/admin')
   try {
     const html = await renderToString(createSSRApp({ render: () => h(RouterView) }).use(router))
@@ -262,4 +262,26 @@ test('backup downloads all incomplete draft and term fields without credentials 
     assert.equal(state.termForm.name, '未完成标签')
     assertLeaveProtection(state)
   })
+})
+
+test('HTML 413 pauses autosave and preserves escaped Markdown', async t => {
+  let writes = 0
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    if (url.endsWith('/seo')) return Response.json({ data: receipt })
+    writes++
+    assert.ok(opts.body.length > 256 * 1024)
+    return new Response('<html>Too large</html>', { status: 413 })
+  })
+  const { state } = await renderScenario(t, async state => {
+    state.fill(post)
+    state.form.contentMarkdown = '"\\'.repeat(100 * 1024)
+    state.autoSaveEnabled.value = true
+    await state.autoSaveRevision()
+    await state.autoSaveRevision()
+  })
+  assert.equal(writes, 1)
+  assert.match(state.error.value, /请求体过大/)
+  assert.equal(state.autoSavePaused.value, true)
+  assert.equal(state.form.contentMarkdown.length, 200 * 1024)
+  assert.equal(state.dirty.value, true)
 })

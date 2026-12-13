@@ -62,6 +62,7 @@ async function request<T>(path: string, method = 'GET', body?: unknown, signal?:
     throw new ApiError(0, 'NETWORK_ERROR', '无法连接博客服务，请稍后重试。')
   }
   if (response.status === 204) return undefined as T
+  if (response.status === 413) throw new ApiError(413, 'BODY_TOO_LARGE', '请求体过大，请缩短正文后重试。当前输入已保留。')
   const payload = await response.json().catch(() => null)
   if (!response.ok) {
     if (response.status === 401) csrf = ''
