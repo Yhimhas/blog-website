@@ -41,7 +41,17 @@ watch(() => [props.id, retry.value], async (_, __, cleanup) => {
   } finally { if (!controller.signal.aborted) {
     loading.value = false
     await nextTick()
-    if(!controller.signal.aborted&&post.value){if(route.hash){try{document.getElementById(decodeURIComponent(route.hash.slice(1)))?.scrollIntoView({block:'start',behavior:'instant'})}catch{}}measure()}
+    if (!controller.signal.aborted && post.value) {
+      if (route.hash) {
+        try {
+          const id = decodeURIComponent(route.hash.slice(1))
+          document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'instant' })
+        } catch {
+          // A malformed URL fragment must not prevent reading progress updates.
+        }
+      }
+      measure()
+    }
   } }
 }, { immediate: true })
 </script>
