@@ -1,4 +1,5 @@
 import js from '@eslint/js'
+import globals from 'globals'
 import ts from 'typescript-eslint'
 import vue from 'eslint-plugin-vue'
 export default [
@@ -29,19 +30,19 @@ export default [
     },
   },
   {
-    files: [
-      'src/playbackQueue.ts',
-      'src/useMusicPlayer.ts',
-      'src/musicPlaybackApi.ts',
-      'src/useMediaSession.ts',
-      'src/usePlaybackPreferences.ts',
-      'src/use*Editor.ts',
-      'src/useMusicAdminStatus.ts',
-      'src/useMusicLibrary.ts',
-      'src/musicLibraryApi.ts',
-      'e2e/**/*.ts',
-      'playwright.config.ts',
-    ],
+    files: ['**/*.{js,mjs}'],
+    rules: js.configs.recommended.rules,
+  },
+  {
+    files: ['scripts/**/*.{js,mjs}', 'e2e/**/*.{js,mjs}', '*.config.{js,mjs}'],
+    languageOptions: { globals: globals.nodeBuiltin },
+  },
+  {
+    files: ['src/**/*.{js,mjs}'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    files: ['**/*.{ts,vue}'],
     plugins: { '@typescript-eslint': ts.plugin },
     rules: {
       ...js.configs.recommended.rules,
