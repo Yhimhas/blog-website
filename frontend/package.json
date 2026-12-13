@@ -19,7 +19,7 @@
     "bench:library": "node --experimental-strip-types scripts/bench-library.mjs",
     "test:e2e": "playwright test",
     "lint": "eslint src scripts e2e vite.config.ts playwright.config.ts eslint.config.js --max-warnings 0",
-    "format:check": "prettier --check src/useMusicPlayer.ts src/musicPlaybackApi.ts src/playbackQueue.ts src/useMediaSession.ts src/usePlaybackPreferences.ts src/useMusicSourceEditor.ts src/useArticleEditor.ts src/useTermEditor.ts src/useMusicAdminStatus.ts src/musicLibraryApi.ts src/useMusicLibrary.ts scripts/bench-library.mjs e2e playwright.config.ts eslint.config.js"
+    "format:check": "node scripts/check-format.mjs"
   },
   "dependencies": {
     "@field-lab/vue": "file:vendor\\field-lab-vue-0.2.1.tgz",

@@ -1,0 +1,94 @@
+[
+  {
+    "batch": "播放与曲库组件",
+    "reason": "逐个核对按钮、队列和移动端布局",
+    "files": [
+      "src/components/MiniMusicPlayer.vue",
+      "src/components/MusicIcon.vue",
+      "src/components/MusicLibraryPanel.vue",
+      "src/components/PlaybackQueue.vue",
+      "src/components/PlayerPanel.vue",
+      "src/components/PlaylistStatus.vue",
+      "src/components/TrackList.vue"
+    ]
+  },
+  {
+    "batch": "曲库数据",
+    "reason": "随收藏、推荐和跨日刷新用例单独审查",
+    "files": [
+      "src/musicDaily.ts",
+      "src/musicFavorites.ts",
+      "src/musicRecommendations.ts",
+      "src/musicSources.ts"
+    ]
+  },
+  {
+    "batch": "登录与编辑页面",
+    "reason": "逐页验证重登、冲突提示、表单和轮询",
+    "files": [
+      "src/components/SeoPublicationStatus.vue",
+      "src/useSeoPublication.ts",
+      "src/views/AdminMusicView.vue",
+      "src/views/AdminView.vue",
+      "src/views/LocalAdminView.vue",
+      "src/views/LoginView.vue"
+    ]
+  },
+  {
+    "batch": "阅读与动效",
+    "reason": "按页面核对渲染空白、键盘焦点和动效偏好",
+    "files": [
+      "src/App.vue",
+      "src/components/EntryIntro.vue",
+      "src/components/SiteIcon.vue",
+      "src/components/introduction.vue",
+      "src/components/portrait-music/PortraitMusic.vue",
+      "src/components/portrait-music/gsap.ts",
+      "src/main.ts",
+      "src/pageTransition.ts",
+      "src/router.ts",
+      "src/views/AboutView.vue",
+      "src/views/ArticleView.vue",
+      "src/views/BlogView.vue",
+      "src/views/HomeView.vue",
+      "src/views/MusicHistoryView.vue",
+      "src/views/MusicView.vue",
+      "src/views/NotFoundView.vue"
+    ]
+  },
+  {
+    "batch": "内容与 SEO 构建",
+    "reason": "随内容校验和静态页面构建验证输出",
+    "files": [
+      "scripts/check-content.mjs",
+      "scripts/seo-build.ts",
+      "scripts/sync-bilibili.mjs",
+      "src/content.ts",
+      "src/content/library.ts",
+      "src/content/posts.ts",
+      "src/markdown.ts",
+      "src/pageSeo.ts",
+      "src/seo.ts"
+    ]
+  },
+  {
+    "batch": "行为测试",
+    "reason": "按测试套件拆分排版并核对发现数量和断言",
+    "files": [
+      "scripts/admin-seo-view.test.mjs",
+      "scripts/admin-session-view.test.mjs",
+      "scripts/blog-api.test.mjs",
+      "scripts/content.test.mjs",
+      "scripts/markdown-navigation.test.mjs",
+      "scripts/music-api.test.mjs",
+      "scripts/music-daily.test.mjs",
+      "scripts/music-library-refresh.test.mjs",
+      "scripts/music-library.test.mjs",
+      "scripts/music-recommendations.test.mjs",
+      "scripts/music-view.test.mjs",
+      "scripts/seo-build.test.mjs",
+      "scripts/seo-publication.test.mjs",
+      "scripts/seo.test.mjs"
+    ]
+  }
+]
