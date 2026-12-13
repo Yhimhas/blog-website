@@ -81,7 +81,8 @@ func run(ctx context.Context, logger *slog.Logger, force, status bool) error {
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	worker := seo.Worker{DB: db, Origin: strings.TrimSuffix(origin, "/"), Force: force, Logger: logger,
+	logger.Info("SEO timeout", "timeoutMs", timeout.Milliseconds())
+	worker := seo.Worker{DB: db, FrontendBuildID: os.Getenv("FRONTEND_BUILD_ID"), Origin: strings.TrimSuffix(origin, "/"), Force: force, Logger: logger,
 		Layout: seo.Layout{Releases: os.Getenv("SEO_RELEASES_DIR"), Current: os.Getenv("SEO_CURRENT_LINK"), Assets: os.Getenv("SEO_ASSETS_DIR")},
 		Build: func(ctx context.Context, release string) error {
 			command := exec.CommandContext(ctx, "pnpm", "run", "build-only", "--mode", "production", "--outDir", release, "--configLoader", "runner")

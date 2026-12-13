@@ -6,6 +6,8 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.runtime
+      args:
+        FRONTEND_BUILD_ID: ${FRONTEND_BUILD_ID:?Set a unique frontend build ID}
       network: host
     network_mode: host
     restart: unless-stopped

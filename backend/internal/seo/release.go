@@ -17,15 +17,17 @@ import (
 
 const ManifestName = "seo-release.json"
 
+var buildPattern = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$")
 var revisionPattern = regexp.MustCompile(`^[1-9][0-9]*$`)
 var sourcePattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 type Manifest struct {
-	Revision string   `json:"revision"`
-	SourceID string   `json:"sourceId"`
-	Origin   string   `json:"origin"`
-	Preview  bool     `json:"preview"`
-	Files    []string `json:"files"`
+	FrontendBuildID string   `json:"frontendBuildId"`
+	Revision        string   `json:"revision"`
+	SourceID        string   `json:"sourceId"`
+	Origin          string   `json:"origin"`
+	Preview         bool     `json:"preview"`
+	Files           []string `json:"files"`
 }
 
 type Layout struct {
@@ -127,7 +129,7 @@ func ReadManifest(directory, origin string) (Manifest, error) {
 	if err != nil {
 		return m, err
 	}
-	if json.Unmarshal(content, &m) != nil || !revisionPattern.MatchString(m.Revision) || !sourcePattern.MatchString(m.SourceID) || m.Origin != origin || m.Preview || !validOrigin(m.Origin) || len(m.Files) == 0 {
+	if json.Unmarshal(content, &m) != nil || !buildPattern.MatchString(m.FrontendBuildID) || !revisionPattern.MatchString(m.Revision) || !sourcePattern.MatchString(m.SourceID) || m.Origin != origin || m.Preview || !validOrigin(m.Origin) || len(m.Files) == 0 {
 		return m, errors.New("invalid, preview or wrong-origin SEO release manifest")
 	}
 	seen := map[string]bool{}
@@ -138,6 +140,12 @@ func ReadManifest(directory, origin string) (Manifest, error) {
 		info, err := os.Lstat(filepath.Join(directory, name))
 		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 			return m, errors.New("SEO release file missing or empty")
+		}
+		if strings.HasSuffix(name, ".html") {
+			html, err := os.ReadFile(filepath.Join(directory, name))
+			if err != nil || !bytes.Contains(html, []byte(`<meta name="frontend-build-id" content="`+m.FrontendBuildID+`">`)) {
+				return m, errors.New("missing or incorrect HTML frontend build id")
+			}
 		}
 		seen[name] = true
 	}

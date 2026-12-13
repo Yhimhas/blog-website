@@ -8,9 +8,10 @@
 
 ## 构建
 
-正式构建必须配置以下两个环境变量，可通过进程环境或 Vite 的 `.env.production.local` 提供：
+正式构建必须配置以下三个环境变量，可通过进程环境或 Vite 的 `.env.production.local` 提供：
 
 - `VITE_SITE_URL`：正式站点 origin，例如 `https://your-domain.example`，不能含子路径、凭据或参数。该变量会进入前端。
+- `FRONTEND_BUILD_ID` 为公开构建标识，首位字母或数字，后续允许字母、数字、点、下划线和连字符，总长最多 128。镜像或影响输出的配置变化时换新值，重试保持不变。
 - `SEO_API_ORIGIN`：构建机器可访问的 Go API origin，例如 `http://127.0.0.1:8081`。插件只读取无凭据公开 API，不读取后台、草稿或本地示例 Markdown。该变量仅用于构建。API 必须迁移到 `000006_seo_publication` 并提供 `/api/v1/seo/revision`；旧 API 和内存 Demo 不能用于正式构建。
 
 在 `frontend/` 执行，输出目录名按本次发布编号设置：
@@ -20,7 +21,7 @@ pnpm run test:seo
 pnpm run build --outDir dist/releases/release-001
 ```
 
-必须使用新的空输出目录，不能把新文件覆盖发布到包含旧 HTML 的目录。否则已下架的文章可能继续被抓取。插件发现目标目录非空时会拒绝正式构建；发布失败也应换新目录重试。不会删除旧目录。API 超时、请求失败、无效详情、重复 slug 或分页不完整都会中止构建。读取开始、结束和文件全部写完后检查公开版本，能检测总数不变的修改；正式输出包含记录 sourceId、字符串 revision、origin、preview 和文件清单的 `seo-release.json`。手工构建用于检查，正式切换统一交给 Worker，避免最终检查与切换之间出现新提交。
+必须使用新的空输出目录，不能把新文件覆盖发布到包含旧 HTML 的目录。否则已下架的文章可能继续被抓取。插件发现目标目录非空时会拒绝正式构建；发布失败也应换新目录重试。不会删除旧目录。API 超时、请求失败、无效详情、重复 slug 或分页不完整都会中止构建。读取开始、结束和文件全部写完后检查公开版本，能检测总数不变的修改；正式输出包含记录 frontendBuildId、sourceId、字符串 revision、origin、preview 和文件清单的 `seo-release.json`。手工构建用于检查，正式切换统一交给 Worker，避免最终检查与切换之间出现新提交。
 
 仅本地验证、没有 API 时可以运行：
 

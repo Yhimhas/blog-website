@@ -14,17 +14,21 @@ import (
 )
 
 type Worker struct {
-	DB     *gorm.DB
-	Layout Layout
-	Origin string
-	Force  bool
-	Logger *slog.Logger
-	Build  func(context.Context, string) error
+	DB              *gorm.DB
+	Layout          Layout
+	Origin          string
+	FrontendBuildID string
+	Force           bool
+	Logger          *slog.Logger
+	Build           func(context.Context, string) error
 }
 
 // Run performs at most one build. A periodic scheduler retries failures and
 // drains newer revisions without an unbounded build loop or in-memory queue.
 func (w Worker) Run(ctx context.Context) error {
+	if !buildPattern.MatchString(w.FrontendBuildID) {
+		return errors.New("valid FRONTEND_BUILD_ID is required")
+	}
 	if w.Build == nil || !validOrigin(w.Origin) {
 		return errors.New("SEO builder and valid site origin are required")
 	}
@@ -46,7 +50,7 @@ func (w Worker) Run(ctx context.Context) error {
 			target, linkErr := filepath.EvalSymlinks(w.Layout.Current)
 			if linkErr == nil && within(w.Layout.Releases, target) {
 				m, manifestErr := ReadManifest(target, w.Origin)
-				if manifestErr == nil && m.Revision == revision && m.SourceID == p.SourceID {
+				if manifestErr == nil && m.FrontendBuildID == w.FrontendBuildID && m.Revision == revision && m.SourceID == p.SourceID {
 					if p.AppliedRevision == p.Revision && p.LastError == "" {
 						return nil
 					}
@@ -94,6 +98,9 @@ func (w Worker) buildAndActivate(ctx context.Context, db *gorm.DB, revision, sou
 	m, err := ReadManifest(release, w.Origin)
 	if err != nil {
 		return err
+	}
+	if m.FrontendBuildID != w.FrontendBuildID {
+		return errors.New("unexpected frontend build id")
 	}
 	if m.Revision != revision || m.SourceID != sourceID {
 		return ErrStale

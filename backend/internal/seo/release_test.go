@@ -39,9 +39,12 @@ func writeFixture(t *testing.T, path, content string) {
 
 func fixtureRelease(t *testing.T, path, revision, source string) {
 	t.Helper()
-	m := Manifest{Revision: revision, SourceID: source, Origin: testOrigin, Files: []string{"index.html", "blog/index.html", "404.html", "sitemap.xml", "robots.txt", "assets/app-" + revision + ".js"}}
+	fixtureBuild(t, path, revision, source, "A")
+}
+func fixtureBuild(t *testing.T, path, revision, source, build string) {
+	m := Manifest{FrontendBuildID: build, Revision: revision, SourceID: source, Origin: testOrigin, Files: []string{"index.html", "blog/index.html", "404.html", "sitemap.xml", "robots.txt", "assets/app-" + revision + ".js"}}
 	for _, file := range m.Files {
-		writeFixture(t, filepath.Join(path, file), "fixture "+revision+" "+file)
+		writeFixture(t, filepath.Join(path, file), fixtureContent(file, revision, build))
 	}
 	content, err := json.Marshal(m)
 	if err != nil {
@@ -50,6 +53,12 @@ func fixtureRelease(t *testing.T, path, revision, source string) {
 	writeFixture(t, filepath.Join(path, ManifestName), string(content))
 }
 
+func fixtureContent(file, revision, build string) string {
+	if filepath.Ext(file) == ".html" {
+		return "<meta name=\"frontend-build-id\" content=\"" + build + "\">"
+	}
+	return "fixture " + revision + " " + file
+}
 func TestManifestRejectsIncompletePreviewAndUnsafePaths(t *testing.T) {
 	directory := retainedDir(t)
 	fixtureRelease(t, directory, "12", testSource)
@@ -58,6 +67,7 @@ func TestManifestRejectsIncompletePreviewAndUnsafePaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, change := range []func(*Manifest){
+		func(m *Manifest) { m.FrontendBuildID = "" }, func(m *Manifest) { m.FrontendBuildID = "wrong" },
 		func(m *Manifest) { m.Preview = true },
 		func(m *Manifest) { m.Origin = "https://other.test" },
 		func(m *Manifest) { m.Revision = "0" },
