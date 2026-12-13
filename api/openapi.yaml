@@ -2524,7 +2524,7 @@
         }
       }
     },
-    "/api/v1/admin/music/playback-metrics": {
+    "/admin/music/playback-metrics": {
       "get": {
         "summary": "管理员播放聚合指标",
         "description": "只返回准备/首音频耗时累计、拒绝/失败计数、活动解析/流/转码数、输出字节和重新解析次数。没有账号标识、Cookie、凭据版本、会话 ID 或签名 URL。指标为实例级，配额与资源租约在 PostgreSQL 共享。",
@@ -2565,7 +2565,7 @@
         }
       }
     },
-    "/api/v1/music/playback-sessions": {
+    "/music/playback-sessions": {
       "post": {
         "summary": "Create an anonymous cookie-bound Bilibili P1 or NetEase audio session",
         "description": "同源 Origin 和库内 trackId。默认 public_only，账号 fallback 需 licensed 策略及操作员的逐曲公开授权记录。ready 前检查 audience、完整性要求和凭据版本。capability 区分 full/preview/unknown；音频头或曲目时长不证明完整。限流、并发和输出预算可配置，生产 PostgreSQL 共享配额，可信代理由 MUSIC_TRUSTED_PROXIES 明确配置。默认关闭站内播放。",
@@ -2639,7 +2639,7 @@
         }
       }
     },
-    "/api/v1/music/playback-sessions/{id}": {
+    "/music/playback-sessions/{id}": {
       "get": {
         "summary": "Get cookie-bound playback state",
         "parameters": [
@@ -2693,7 +2693,7 @@
         }
       }
     },
-    "/api/v1/music/playback-sessions/{id}/stop": {
+    "/music/playback-sessions/{id}/stop": {
       "post": {
         "summary": "Idempotently cancel resolver and stream; same-origin Origin required",
         "parameters": [
@@ -2735,7 +2735,7 @@
         }
       }
     },
-    "/api/v1/music/streams/{id}": {
+    "/music/streams/{id}": {
       "get": {
         "summary": "Same-domain audio stream routed to media listener",
         "description": "Cookie required. A 200 stream beginning at the session startSeconds; Range ignored, no media persistence. Seek by stopping the old session and creating a replacement with startSeconds when seekMode=restart. At most 4 streams, one per session. After headers, failures abort the connection; poll state for errorCode.",
