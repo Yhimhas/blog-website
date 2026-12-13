@@ -137,3 +137,71 @@ test('actual RouterView unmounts music but retains the app-owned audio and queue
  await router.push('/music');await nextTick();assert.equal(seen.at(-1),player);assert.equal(player.queue.value[0].id,track.id);await player.toggle();assert.equal(AudioMock.instances.at(-1),audio);assert.equal(audio.paused,false)
  app.unmount();assert.equal(audio.paused,true);assert.equal(stops,1)
 })
+
+test('removed current keeps its successor, loop boundary and explicit next', async t => {
+  globalThis.Audio = AudioMock
+  AudioMock.reject = false
+  t.mock.method(globalThis, 'fetch', async url => url.endsWith('/stop') ? new Response(null,{status:204}) : response(session('ordered')))
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const player = scope.run(() => useMusicPlayer())
+  const list = ['A','B','C','D'].map(id => ({ ...track, id }))
+  const end = async () => {
+    AudioMock.instances.at(-1).dispatchEvent(new Event('ended'))
+    await new Promise(resolve => setImmediate(resolve))
+  }
+  for (const removeC of [false,true]) {
+    await player.play(list[1],list)
+    player.removeFromQueue('B')
+    if (removeC) player.removeFromQueue('C')
+    assert.equal(player.track.value.id,'B')
+    await end()
+    assert.equal(player.track.value.id,removeC ? 'D' : 'C')
+  }
+  for (const mode of ['sequence','loop']) {
+    player.setMode(mode)
+    await player.play(list[3],list)
+    player.removeFromQueue('D')
+    await end()
+    if (mode === 'loop') assert.equal(player.track.value.id,'A')
+    else assert.equal(player.state.value,'ended')
+  }
+  t.mock.method(Math,'random',()=>0)
+  for (const mode of ['shuffle','single']) {
+    player.setMode(mode)
+    await player.play(list[1],list)
+    player.playNext(list[3])
+    await end()
+    if (mode === 'single') {
+      assert.equal(player.track.value.id,'B')
+      player.step(1)
+      await new Promise(resolve => setImmediate(resolve))
+    }
+    assert.equal(player.track.value.id,'D')
+    if (mode === 'shuffle') {
+      await end()
+      assert.equal(player.track.value.id,'A')
+    }
+  }
+})
+
+test('Media Session next uses the same explicit queue entry and releases handlers', async t => {
+  const handlers = new Map()
+  const original = Object.getOwnPropertyDescriptor(navigator, 'mediaSession')
+  Object.defineProperty(navigator, 'mediaSession', {configurable:true,value:{
+    setActionHandler(action, handler) { handlers.set(action,handler) },
+  }})
+  t.after(()=>{if(original)Object.defineProperty(navigator,'mediaSession',original);else delete navigator.mediaSession})
+  globalThis.Audio=AudioMock
+  AudioMock.reject=false
+  t.mock.method(globalThis,'fetch',async url=>url.endsWith('/stop')?new Response(null,{status:204}):response(session('media')))
+  const scope=effectScope(), player=scope.run(()=>useMusicPlayer())
+  t.after(()=>scope.stop())
+  await player.play(track,[track,{...track,id:'later'}])
+  player.playNext({...track,id:'preferred'})
+  handlers.get('nexttrack')()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(player.track.value.id,'preferred')
+  scope.stop()
+  assert.equal(handlers.get('nexttrack'),null)
+})

@@ -1,10 +1,11 @@
-import { ref, computed, watch, onScopeDispose, inject, provide, getCurrentInstance } from 'vue';
+import { ref, computed, onScopeDispose, inject, provide, getCurrentInstance } from 'vue';
 import type { InjectionKey } from 'vue';
 import { createPlayback, getPlayback, stopPlayback, playbackMessage, PlaybackError, unknownCapability } from './musicPlaybackApi.ts';
 import type { MusicTrack } from './musicLibraryApi.ts';
-import { mapTrack } from './musicLibraryApi.ts';
-export type PlaybackMode='sequence'|'loop'|'single'|'shuffle';
-const preferenceKey='lin-music-player-preferences-v1',progressKey='lin-music-player-progress-v1';
+import { usePlaybackPreferences } from './usePlaybackPreferences.ts'
+import { useMediaSession } from './useMediaSession.ts'
+import { enqueueNext, pickTrack, removeQueued, type PlaybackMode, type QueueCursor } from './playbackQueue.ts'
+export type { PlaybackMode } from './playbackQueue.ts'
 const playerKey: InjectionKey<ReturnType<typeof createMusicPlayer>> = Symbol('music-player');
 export function provideMusicPlayer() {
     const player = createMusicPlayer();
@@ -16,32 +17,29 @@ export function useMusicPlayer() {
     return inject(playerKey, undefined) ?? provideMusicPlayer();
 }
 export function createMusicPlayer() {
-    const state = ref('idle'), message = ref('选择一首曲目开始播放。'), currentTime = ref(0), duration = ref(0), volume = ref(0.7), track = ref<MusicTrack>(), queue = ref<MusicTrack[]>([]);
+    const state = ref('idle'), message = ref('选择一首曲目开始播放。'), currentTime = ref(0), duration = ref(0), track = ref<MusicTrack>(), queue = ref<MusicTrack[]>([]);
     const capability = ref(unknownCapability()), errorCode = ref('');
-    const mode=ref<PlaybackMode>('sequence'),resumeHint=ref<{track:MusicTrack;seconds:number}|null>(null);
-    try {const p=JSON.parse(localStorage.getItem(preferenceKey)||'{}');if(Number.isFinite(p.volume)&&p.volume>=0&&p.volume<=1)volume.value=p.volume;if(['sequence','loop','single','shuffle'].includes(p.mode))mode.value=p.mode;
-        const saved=JSON.parse(localStorage.getItem(progressKey)||'null');if(saved&&Number.isFinite(saved.seconds)&&saved.seconds>=0&&saved.seconds<=604800)resumeHint.value={track:mapTrack(saved.track),seconds:saved.seconds};
-    }catch{}
     const seekMode = ref('none');
     const canSeek = computed(() => seekMode.value === 'restart' && duration.value > 0 && ['playing', 'paused', 'buffering', 'blocked'].includes(state.value));
     let operations: Promise<void> = Promise.resolve();
     let audio: HTMLAudioElement | undefined, session = '', generation = 0;
     let releasing: Promise<void> = Promise.resolve();
-    let lastSaved=0;
-    function saveProgress(){if(!track.value||Date.now()-lastSaved<5000)return;lastSaved=Date.now();const t=track.value;try{localStorage.setItem(progressKey,JSON.stringify({track:{...t,provider:t.platform,author:t.artist,sourceUrl:t.url,availability:t.availability||'unknown'},seconds:seekMode.value==='restart'?currentTime.value:0}))}catch{}}
-    function savePreferences(){try{localStorage.setItem(preferenceKey,JSON.stringify({volume:volume.value,mode:mode.value}))}catch{}}
-    function setMode(value:PlaybackMode){if(!['sequence','loop','single','shuffle'].includes(value))return;mode.value=value;savePreferences()}
-    function removeFromQueue(id:string){queue.value=queue.value.filter(t=>t.id!==id)}
-    function playNext(t:MusicTrack){if(t.id===track.value?.id)return;const list=queue.value.filter(x=>x.id!==t.id);const i=list.findIndex(x=>x.id===track.value?.id);list.splice(i<0?0:i+1,0,t);queue.value=list}
-    function nextTrack(offset=1,automatic=false){const list=queue.value;if(!list.length)return;const i=list.findIndex(t=>t.id===track.value?.id);
-        if(automatic&&mode.value==='single')return track.value;
-        if(mode.value==='shuffle'){const choices=list.filter(t=>t.id!==track.value?.id);return choices[Math.floor(Math.random()*choices.length)]||list[0]}
-        const next=i+offset;if(next>=0&&next<list.length)return list[next];if(mode.value==='loop'||mode.value==='single')return list[(next+list.length)%list.length];
+    const {volume, mode, resumeHint, saveProgress, savePreferences, setMode, clearProgress} = usePlaybackPreferences(track,currentTime,seekMode)
+    useMediaSession({track,state,currentTime,duration,canSeek,toggle,pause:()=>audio?.pause(),stop,step,seek})
+    let cursor: QueueCursor = {}
+    function removeFromQueue(id:string) {
+        const result = removeQueued(queue.value, track.value?.id, cursor, id)
+        queue.value = result.list
+        cursor = result.cursor
     }
-    const media=typeof navigator!=='undefined'?'mediaSession' in navigator?navigator.mediaSession:undefined:undefined;
-    function register(action:MediaSessionAction,handler:MediaSessionActionHandler){try{media?.setActionHandler(action,handler)}catch{}}
-    if(media){register('play',()=>{if(state.value!=='playing')void toggle()});register('pause',()=>audio?.pause());register('stop',stop);register('previoustrack',()=>step(-1));register('nexttrack',()=>step(1));register('seekto',d=>{if(typeof d.seekTime==='number')void seek(d.seekTime)});register('seekbackward',d=>void seek(currentTime.value-(d.seekOffset||10)));register('seekforward',d=>void seek(currentTime.value+(d.seekOffset||10)))}
-    watch([track,state,currentTime,duration],()=>{if(!media)return;try{media.playbackState=state.value==='playing'?'playing':state.value==='paused'?'paused':'none';if(track.value&&typeof MediaMetadata!=='undefined')media.metadata=new MediaMetadata({title:track.value.title,artist:track.value.artist,album:'Lin Music'});if(canSeek.value&&duration.value>0)media.setPositionState({duration:duration.value,position:Math.min(currentTime.value,duration.value),playbackRate:1})}catch{}});
+    function playNext(t:MusicTrack) {
+        const result = enqueueNext(queue.value, track.value?.id, cursor, t)
+        queue.value = result.list
+        cursor = result.cursor
+    }
+    function nextTrack(offset=1,automatic=false){
+        return pickTrack(queue.value, track.value, cursor, mode.value, offset, automatic)
+    }
     async function release() { const old = audio; audio = undefined; if (old) {
         old.pause();
         old.removeAttribute('src');
@@ -62,6 +60,7 @@ export function createMusicPlayer() {
         return operations;
     }
     async function startPlay(selected: MusicTrack, list: MusicTrack[], startSeconds: number, paused: boolean, g: number) {
+        if (list !== queue.value || selected.id !== track.value?.id) cursor = {}
         track.value = selected;
         resumeHint.value=null;
         queue.value = [...list];
@@ -201,7 +200,7 @@ export function createMusicPlayer() {
             }
         }
     }
-    function stop() { ++generation; void release(); state.value = 'stopped'; message.value = '已停止'; currentTime.value = 0;resumeHint.value=null;try{localStorage.removeItem(progressKey)}catch{} }
+    function stop() { ++generation; void release(); state.value = 'stopped'; message.value = '已停止'; currentTime.value = 0;clearProgress() }
     function step(offset: number) {const next=nextTrack(offset);if(next)void play(next,queue.value)}
     function setVolume(v: number) { if(!Number.isFinite(v))return;volume.value = Math.min(1, Math.max(0, v)); if (audio)
         audio.volume = volume.value;savePreferences(); }
@@ -211,6 +210,6 @@ export function createMusicPlayer() {
         await play(track.value, queue.value, target, state.value === 'paused' || state.value === 'blocked');
     }
     function resumeSaved(){const saved=resumeHint.value;if(saved)void play(saved.track,[saved.track],saved.seconds)}
-    onScopeDispose(()=>{++generation;void release();if(media){for(const action of ['play','pause','stop','previoustrack','nexttrack','seekto','seekbackward','seekforward'] as MediaSessionAction[]){try{media.setActionHandler(action,null)}catch{}}}});
+    onScopeDispose(()=>{++generation;void release();});
     return { state, message, currentTime, duration, volume, track, queue, capability, errorCode, canSeek, play, toggle, stop, step, setVolume, seek,mode,setMode,removeFromQueue,playNext,resumeHint,resumeSaved };
 }

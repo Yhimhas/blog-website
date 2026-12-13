@@ -11,6 +11,7 @@ const { track, state, message, capability } = player;
       <RouterLink to="/music" class="mini-music__title">{{ track.title }} <small>{{ track.artist }}</small></RouterLink>
       <button v-if="state === 'error'" @click="player.play(track, player.queue.value)">重新播放</button>
       <button v-else :disabled="state === 'preparing'" @click="player.toggle()">{{ state === 'playing' || state === 'buffering' ? '暂停' : '播放' }}</button>
+      <button aria-label="下一首" :disabled="!player.queue.value.length" @click="player.step(1)">下一首</button>
       <button @click="player.stop()" aria-label="停止播放并关闭迷你播放器">停止</button>
     </div>
     <MusicSeek />
