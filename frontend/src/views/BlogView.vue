@@ -13,6 +13,7 @@ const loading = ref(true)
 const error = ref('')
 const termError = ref('')
 const retry = ref(0)
+const journal = ref<HTMLElement>()
 const tabs = computed(() => [{ id: 'all', label: '全部文章' }, ...categories.value.map(t => ({ id: t.slug, label: t.name }))])
 const category = computed({
   get: () => typeof route.query.category === 'string' ? route.query.category : 'all',
@@ -23,6 +24,16 @@ const query = computed({
   set: value => { void router.replace({ query: { ...route.query, page: undefined, q: value || undefined } }) },
 })
 const page = computed(() => Math.max(1, Number(route.query.page) || 1))
+// A deep link or reset can select an offscreen tab without moving keyboard focus.
+watch([category, tabs], () => {
+  const list = journal.value?.querySelector<HTMLElement>('[role="tablist"]')
+  const selected = list?.querySelector<HTMLElement>('[aria-selected="true"]')
+  if (!list || !selected) return
+  const left = selected.offsetLeft
+  const right = left + selected.offsetWidth
+  if (left < list.scrollLeft) list.scrollLeft = left
+  else if (right > list.scrollLeft + list.clientWidth) list.scrollLeft = right - list.clientWidth
+}, { flush: 'post' })
 function goPage(value: number) { void router.replace({ query: { ...route.query, page: value } }) }
 function resetFilters() { void router.replace({ query: {} }) }
 async function loadCategories() {
@@ -50,7 +61,7 @@ watch(() => [route.query.q, route.query.category, route.query.tag, route.query.p
 }, { immediate: true })
 </script>
 <template>
-      <section id="journal" class="content-section">
+      <section id="journal" ref="journal" class="content-section">
         <MotionReveal
           ><div class="section-header">
             <div>
@@ -64,20 +75,21 @@ watch(() => [route.query.q, route.query.category, route.query.tag, route.query.p
         >
         <div class="journal-layout">
           <div class="journal-main">
-            <label class="search f-input-shell"
-              ><span>⌕</span
-              ><input
+            <label class="search f-input-shell">
+              <span aria-hidden="true">⌕</span>
+              <input
                 v-model="query"
                 type="search"
                 placeholder="搜索标题或摘要"
                 aria-label="搜索文章"
-              /><span class="search-hint">SEARCH</span></label
-            >
-            <p v-if="termError" role="status">{{ termError }} <button @click="loadCategories">重试分类</button></p>
+              />
+              <span class="search-hint" aria-hidden="true">SEARCH</span>
+            </label>
+            <p v-if="termError" role="status">{{ termError }} <TechButton variant="outline" :arrow="false" @click="loadCategories">重试分类</TechButton></p>
             <TechTabs v-model="category" :items="tabs" label="文章分类">
               <div class="post-list" aria-live="polite" :aria-busy="loading">
                 <p v-if="loading">正在加载文章…</p>
-                <div v-else-if="error" role="alert">{{ error }} <button @click="retry++">重试</button></div>
+                <div v-else-if="error" role="alert">{{ error }} <TechButton variant="outline" :arrow="false" @click="retry++">重试</TechButton></div>
                 <article
                   v-for="(post, index) in posts"
                   :key="post.id"
@@ -125,9 +137,9 @@ watch(() => [route.query.q, route.query.category, route.query.tag, route.query.p
               </div>
             </TechTabs>
             <nav v-if="!loading && !error && total > 20" aria-label="文章分页" class="blog-pagination">
-              <button :disabled="page <= 1" @click="goPage(page - 1)">上一页</button>
+              <TechButton variant="outline" :arrow="false" :disabled="page <= 1" @click="goPage(page - 1)">上一页</TechButton>
               <span>{{ page }} / {{ Math.ceil(total / 20) }}</span>
-              <button :disabled="page * 20 >= total" @click="goPage(page + 1)">下一页</button>
+              <TechButton variant="outline" :arrow="false" :disabled="page * 20 >= total" @click="goPage(page + 1)">下一页</TechButton>
             </nav>
           </div>
           <aside class="journal-aside">

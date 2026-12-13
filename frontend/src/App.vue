@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import SiteIcon from "./components/SiteIcon.vue";
-import { computed, ref, watch } from "vue";
+import { computed, provide, ref, watch } from "vue";
 import { RouterLink, RouterView, useRoute } from "vue-router";
 import { FieldProvider } from "@field-lab/vue";
 
@@ -8,10 +8,11 @@ import { pageLeaving, pageReady } from "./pageTransition";
 import EntryIntro from "./components/EntryIntro.vue";
 const route = useRoute();
 const paused = ref(false);
+provide("siteMotionPaused", paused);
 const expanded = ref(false);
 const hovered = ref(false);
 const navigationToggle = ref<HTMLButtonElement>();
-// Adapted from FIELD UI 0.1.1 RailNav; RouterLink keeps page URLs intact.
+// FIELD UI RailNav interaction with RouterLink for page URLs instead of anchors.
 // License: ../vendor/FIELD-UI-LICENSE
 function enter(event: PointerEvent) {
   if (
@@ -85,7 +86,7 @@ function onPageEntered() {
 
 <template>
   <EntryIntro v-if="route.path === '/'" />
-  <FieldProvider :duration="580" :paused="paused" accent="#d4ef37" :class="{ 'motion-paused': paused }">
+  <FieldProvider v-slot="{ reduced }" :duration="580" :paused="paused" accent="#d4ef37">
     <a class="skip-link" href="#page-content">跳转到内容</a>
     <RouterView v-slot="{ Component, route: pageRoute }">
       <Transition name="page-scene" mode="out-in" @before-leave="pageLeaving" @enter="onPageReady" @after-enter="onPageEntered">
@@ -158,8 +159,8 @@ function onPageEntered() {
                 :aria-pressed="paused"
                 @click="paused = !paused"
               >
-                <span :class="['status-dot', { muted: paused }]" />{{
-                  paused ? "动态已暂停" : "动态开启"
+                <span :class="['status-dot', { muted: reduced }]" />{{
+                  paused ? "动态已暂停" : reduced ? "已减少动态" : "动态开启"
                 }}
               </button>
             </header>
