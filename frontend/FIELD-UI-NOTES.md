@@ -1,12 +1,14 @@
 # FIELD UI 前端接入说明
 
+> 本文主要保留历史接入与验收记录；当前包管理和构建方式见 [包管理约定](../docs/package-manager.md)及 [SEO 构建说明](../docs/seo-and-sharing.md)。历史测试命令不作为当前操作指引。
+
 ## 2026-12-13 当前接入 · FIELD UI 0.2.1
 
 - `@field-lab/vue` 使用 `vendor/field-lab-vue-0.2.1.tgz`，SHA-256 为 `4ac6ec62c27d17355a455f1ea03d47b2881b5bd6ac03247c8614e530507de1f6`。项目使用 Vue 3.5.42 和 GSAP 3.15.0，样式从 `src/assets/main.css` 导入。
 - `src/App.vue` 保留 RouterLink 和 RailNav 的交互。FieldProvider 基础时长为 580ms，定位色为 `#d4ef37`。页面动态开关和路由过渡跟随 Provider 的实际动态状态。
-- 博客和本地草稿页使用 `f-input-shell` 和单行 TechTabs。博客分类与 URL 同步，重试和翻页使用 TechButton。本地草稿通过 FieldDialog 预览。关于页保留 MotionReveal 分组入场和 1400 点 OrbitField。音乐页沿用独立的人物留白布局。
-- 在前端目录运行 `pnpm run type-check`、`pnpm run check:content`、`pnpm exec vite build`，以及 `pnpm run test:blog`、`pnpm run test:content` 和 `pnpm run test:music`。
-- 本次在 Chromium 检查 1440、1024、820、768、390、320px 布局，并验证焦点、键盘切换、弹层关闭和减少动态。接口使用模拟响应，未实测线上服务、真实触屏、Safari、Firefox 或 SSR hydration。
+- 博客和本地草稿页使用 `f-input-shell` 和单行 TechTabs。博客分类与 URL 同步，重试和翻页使用 TechButton。本地草稿通过 FieldDialog 预览。关于页保留 MotionReveal 分组入场和 1400 点 OrbitField。音乐页沿用人物留白布局，使用双平台曲库、推荐历史和跨页共享播放器。
+- 在前端目录运行 `pnpm run type-check`、`pnpm run check:content`、`pnpm run build --mode development --outDir dist/pnpm-preview-001`，以及 `pnpm run test:blog`、`pnpm run test:content` 和 `pnpm run test:music`。
+- 前端分支合并前在 Chromium 检查 1440、1024、820、768、390、320px 布局，并验证焦点、键盘切换、弹层关闭和减少动态。接口使用模拟响应，未实测线上服务、真实触屏、Safari、Firefox 或 SSR hydration。
 
 ## 2026-09-16 起的历史记录
 
@@ -15,7 +17,7 @@
 ## 运行与构建
 
 - 在 frontend 中运行 `pnpm dev --host 127.0.0.1`。
-- 类型检查与生产构建：`pnpm run build -- --emptyOutDir=false`。保留该参数，避免构建清空已有 dist 文件。
+- 类型检查：`pnpm run type-check`。正式构建先配置 SEO 环境，再运行 `pnpm run build --outDir dist/releases/release-001`，每次更换新空目录。Vite 已设置 `emptyOutDir: false`，不清理旧产物。
 - 项目声明 Node `^22.18.0 || >=24.12.0`；本次环境为 Node 20.19.5、pnpm 10.29.3，有 engine 警告，但 vue-tsc 和 Vite 构建通过。
 - `@field-lab/vue` 来自 `vendor/field-lab-vue-0.1.1.tgz`，package.json、pnpm-lock.yaml 和已安装版本一致。没有使用个人 skill 目录的绝对路径作为依赖。
 - tarball SHA-256：`8a5a96036657a159cba74e6ad8a8d52860e50e64df1fb789a3721538d346b0e8`，与 skill 来源记录相符。

@@ -1,0 +1,65 @@
+name: Tests
+on:
+  push:
+  pull_request:
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: blog_ci
+          POSTGRES_PASSWORD: disposable-ci-password
+          POSTGRES_DB: blog_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U blog_ci -d blog_test" --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgres://blog_ci:disposable-ci-password@localhost:5432/blog_test?sslmode=disable
+      ALLOW_TEST_SCHEMA_CREATE: 'true'
+      MUSIC_TEST_ARTIFACT_DIR: ${{ github.workspace }}/validation/music
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: mkdir -p validation/music
+      - name: Unit tests and vet
+        working-directory: backend
+        run: |
+          go test ./...
+          go vet ./...
+      - name: PostgreSQL and race contracts (SKIP is an error)
+        working-directory: backend
+        run: |
+          set -o pipefail
+          go test -race -count=1 -json ./internal/storage ./internal/seo ./internal/platform | tee ../validation/database-tests.jsonl
+          node -e "const fs=require('fs');const rows=fs.readFileSync('../validation/database-tests.jsonl','utf8').trim().split('\n').map(JSON.parse);const skips=rows.filter(r=>r.Action==='skip');if(skips.length){console.error(skips);process.exit(1)}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-validation
+          path: validation/
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.4.1'
+      - name: Install and validate
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run type-check
+          pnpm run test:content
+          pnpm run test:music
+          pnpm run test:blog
+          pnpm run test:seo
+          pnpm run test:seo:build
+          pnpm run build --mode development --outDir dist/ci-validation

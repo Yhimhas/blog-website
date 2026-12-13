@@ -1,0 +1,12 @@
+# Local credentials and binaries; retain files locally.
+.env
+.env.local
+.env.*.local
+.env.*
+!.env.example
+*.netease-cookie
+*.music-credentials
+backend/*.exe
+backend/coverage.out
+
+# Frontend dependencies and build output are ignored by frontend/.gitignore.

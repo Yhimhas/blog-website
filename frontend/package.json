@@ -7,11 +7,13 @@
     "dev": "vite",
     "build": "run-p type-check \"build-only {@}\" --",
     "preview": "vite preview",
-    "build-only": "npm run check:content && vite build",
+    "build-only": "pnpm run check:content && vite build",
     "check:content": "node --experimental-strip-types scripts/check-content.mjs",
     "test:content": "node --experimental-strip-types --test scripts/content.test.mjs",
-    "test:music": "node --experimental-strip-types --test scripts/music-api.test.mjs scripts/music-recommendations.test.mjs scripts/music-daily.test.mjs",
-    "test:blog": "node --experimental-strip-types --test scripts/blog-api.test.mjs",
+    "test:music": "node --experimental-strip-types --test scripts/music-api.test.mjs scripts/music-library.test.mjs scripts/music-recommendations.test.mjs scripts/music-daily.test.mjs scripts/music-playback.test.mjs scripts/music-view.test.mjs scripts/music-library-refresh.test.mjs",
+    "test:blog": "node --experimental-strip-types --test scripts/blog-api.test.mjs scripts/seo-publication.test.mjs scripts/admin-seo-view.test.mjs scripts/admin-session-view.test.mjs scripts/markdown-navigation.test.mjs",
+    "test:seo": "node --experimental-strip-types --test scripts/seo.test.mjs",
+    "test:seo:build": "node --experimental-strip-types --test scripts/seo-build.test.mjs",
     "type-check": "vue-tsc --build",
     "sync:music": "node scripts/sync-bilibili.mjs"
   },
@@ -37,6 +39,7 @@
     "vue-tsc": "^3.3.7"
   },
   "engines": {
-    "node": "^22.18.0 || >=24.12.0"
+    "node": "^22.18.0 || >=24.12.0",
+    "pnpm": ">=11.19.0"
   }
 }

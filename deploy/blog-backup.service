@@ -1,0 +1,9 @@
+[Unit]
+Description=Personal blog daily PostgreSQL backup
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/blog-web/production/private/backup.env
+ExecStart=/usr/bin/python3 ${BLOG_BACKUP_SCRIPT} --env-file ${BLOG_BACKUP_API_ENV} --output ${BLOG_BACKUP_OUTPUT}
+UMask=0077
+NoNewPrivileges=true

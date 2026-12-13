@@ -52,12 +52,7 @@
   height: 100%;
   object-fit: cover;
   object-position: var(--pm-desktop-focal, var(--pm-focal, 68% 42%));
-  opacity: 0;
   inset: 0;
-}
-.pm-backdrops img.active {
-  opacity: 1;
-  transform: none;
 }
 .pm-room::before {
   content: '';
@@ -350,7 +345,7 @@
   font-size: 13px;
   line-height: 1.8;
 }
-.pm-empty button, .pm-sync button {
+.pm-empty button, .music-playlist-status button {
   background: var(--pm-ink);
   color: var(--pm-paper);
   border: 0;

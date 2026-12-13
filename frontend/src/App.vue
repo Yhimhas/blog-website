@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import SiteIcon from "./components/SiteIcon.vue";
-import { computed, provide, ref, watch } from "vue";
+import { computed, onMounted, provide, ref, watch } from "vue";
+import { authSession } from "./authSession";
 import { RouterLink, RouterView, useRoute } from "vue-router";
 import { FieldProvider } from "@field-lab/vue";
 
 import { pageLeaving, pageReady } from "./pageTransition";
 import EntryIntro from "./components/EntryIntro.vue";
+import MiniMusicPlayer from './components/MiniMusicPlayer.vue';
+import { provideMusicPlayer } from './useMusicPlayer';
+const musicPlayer = provideMusicPlayer();
+import { applySeo } from './pageSeo';
+import { routeSeo } from './seo';
 const route = useRoute();
 const paused = ref(false);
 provide("siteMotionPaused", paused);
@@ -52,24 +58,23 @@ function dismissNavigation() {
 }
 
 const content = ref<HTMLElement>();
-const nav = [
+onMounted(() => { void authSession.restore().catch(() => {}); });
+const nav = computed(() => [
   { path: "/", label: "首页", symbol: "⌂" },
   { path: "/blog", label: "博客", symbol: "layers" },
   { path: "/music", label: "音乐", symbol: "wave" },
   { path: "/about", label: "关于", symbol: "sparkle" },
-  { path: "/admin", label: "管理后台", symbol: "layers" },
-];
+  { path: "/login", label: authSession.user.value ? "我的账号" : "用户登录", symbol: "sparkle" },
+  ...(authSession.isAdmin.value ? [{ path: "/admin", label: "文章管理", symbol: "layers" }] : []),
+]);
 const active = computed(() =>
   route.path.startsWith("/blog") ? "/blog" : route.path.startsWith("/admin") ? "/admin" : route.path,
 );
 watch(
-  () => [route.fullPath, route.meta.title],
+  () => route.path,
   () => {
     expanded.value = false;
-    const title = route.path.startsWith("/blog/")
-      ? "文章"
-      : route.meta.title || "首页";
-    document.title = `${title} · Yhimhas / NOTES`;
+    applySeo(routeSeo(route.path));
   },
   { immediate: true },
 );
@@ -142,7 +147,7 @@ function onPageEntered() {
               <span class="f-rail__barcode" /><span>FIELD / UI</span><span>V.01</span>
             </div>
           </nav>
-          <div class="page site-layout" :class="{ 'music-layout': pageRoute.path === '/music' }">
+          <div class="page site-layout" :class="{ 'music-layout': pageRoute.path === '/music', 'has-music-player': pageRoute.path !== '/music' && musicPlayer.track.value && musicPlayer.state.value !== 'stopped' }">
             <header v-if="pageRoute.path !== '/music'" class="topbar">
               <RouterLink to="/" class="wordmark"
                 ><img
@@ -182,5 +187,10 @@ function onPageEntered() {
         </div>
       </Transition>
     </RouterView>
+    <MiniMusicPlayer v-if="route.path !== '/music'" />
   </FieldProvider>
 </template>
+
+<style scoped>
+.site-layout.has-music-player { padding-bottom:180px; }
+</style>

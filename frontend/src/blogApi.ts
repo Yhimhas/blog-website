@@ -1,9 +1,11 @@
 export interface Term { id: string; slug: string; name: string }
+export type TermKind = 'categories' | 'tags'
+export interface SessionUser { id: string; username: string; role: 'user' | 'admin' }
 export interface PublicPost {
   id: string; slug: string; title: string; summary: string
   category: Term | null; tags: Term[]; publishedAt: string; updatedAt: string
 }
-export interface PostDetail extends PublicPost { contentMarkdown: string }
+export interface PostDetail extends PublicPost { contentMarkdown: string; previous?:{slug:string;title:string}|null;next?:{slug:string;title:string}|null }
 export interface PostInput {
   slug: string; title: string; summary: string; contentMarkdown: string
   categoryId: string | null; tagIds: string[]
@@ -11,8 +13,13 @@ export interface PostInput {
 export interface AdminPost extends PostInput {
   id: string; status: 'draft' | 'published' | 'archived'; version: number
   publishedAt: string | null; createdAt: string; updatedAt: string
+  revision: (Omit<PostInput, 'slug'> & { updatedAt: string }) | null
 }
 export interface Page<T> { data: T[]; pagination: { page: number; pageSize: number; total: number } }
+export interface SeoPublication {
+  sourceId: string; revision: string; appliedRevision: string
+  lastAttemptAt: string | null; publishedAt: string | null; lastError: string
+}
 export class ApiError extends Error {
   status: number
   code: string
@@ -21,6 +28,17 @@ export class ApiError extends Error {
   }
 }
 let csrf = ''
+export { request as sessionRequest }
+function validSeoPublication(value: unknown): value is SeoPublication {
+  if (!value || typeof value !== 'object') return false
+  const data = value as Partial<SeoPublication>
+  const timestamp = (value: unknown) => value === null || typeof value === 'string' && Number.isFinite(Date.parse(value))
+  return typeof data.sourceId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(data.sourceId) &&
+    typeof data.revision === 'string' && /^[1-9][0-9]{0,18}$/.test(data.revision) &&
+    typeof data.appliedRevision === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(data.appliedRevision) &&
+    BigInt(data.appliedRevision) <= BigInt(data.revision) &&
+    timestamp(data.lastAttemptAt) && timestamp(data.publishedAt) && typeof data.lastError === 'string'
+}
 async function request<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
   let response: Response
   try {
@@ -49,21 +67,31 @@ export const blogApi = {
   post: async (slug: string, signal?: AbortSignal) => (await request<{ data: PostDetail }>(`/posts/${encodeURIComponent(slug)}`, 'GET', undefined, signal)).data,
   terms: async (kind: 'categories' | 'tags') => (await request<{ data: Term[] }>(`/${kind}`)).data,
   async session() {
-    const result = await request<{ data: { user: { username: string }; csrfToken: string } }>('/admin/session')
+    const result = await request<{ data: { user: SessionUser; csrfToken: string } }>('/session')
     csrf = result.data.csrfToken
     return result.data
   },
   async login(username: string, password: string) {
     csrf = ''
-    await request('/admin/session', 'POST', { username, password })
+    await request('/session', 'POST', { username, password })
     return this.session()
   },
-  async logout() { await request('/admin/session/logout', 'POST', {}); csrf = '' },
-  adminPosts: (page: number) => request<Page<AdminPost>>(`/admin/posts?page=${page}&pageSize=20`),
+  async logout() { await request('/session/logout', 'POST', {}); csrf = '' },
+  adminPosts: (page: number, status: AdminPost['status'] | '' = '') => request<Page<AdminPost>>(`/admin/posts?page=${page}&pageSize=20${status ? `&status=${status}` : ''}`),
+  async seoPublication(signal?: AbortSignal) {
+    const { data } = await request<{ data: unknown }>('/admin/seo', 'GET', undefined, signal)
+    if (!validSeoPublication(data)) throw new ApiError(502, 'INVALID_RESPONSE', '静态页面状态返回了无效数据。')
+    return data
+  },
+  saveTerm: async (kind: TermKind, input: Omit<Term, 'id'>, id?: string) =>
+    (await request<{ data: Term }>(`/admin/${kind}${id ? `/${encodeURIComponent(id)}` : ''}`, id ? 'PUT' : 'POST', input)).data,
+  deleteTerm: (kind: TermKind, id: string) => request<void>(`/admin/${kind}/${encodeURIComponent(id)}`, 'DELETE'),
   adminPost: async (id: string) => (await request<{ data: AdminPost }>(`/admin/posts/${encodeURIComponent(id)}`)).data,
   create: async (input: PostInput) => (await request<{ data: AdminPost }>('/admin/posts', 'POST', input)).data,
   update: async (id: string, version: number, input: Omit<PostInput, 'slug'>) =>
     (await request<{ data: AdminPost }>(`/admin/posts/${encodeURIComponent(id)}`, 'PATCH', { ...input, version })).data,
   publish: async (id: string, version: number) =>
     (await request<{ data: AdminPost }>(`/admin/posts/${encodeURIComponent(id)}/publish`, 'POST', { version })).data,
+  archive: async (id: string, version: number) =>
+    (await request<{ data: AdminPost }>(`/admin/posts/${encodeURIComponent(id)}/archive`, 'POST', { version })).data,
 }

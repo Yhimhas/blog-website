@@ -1,0 +1,2 @@
+# Linux executable shell entry points must retain a valid shebang in archives.
+deploy/*.sh text eol=lf
