@@ -23,6 +23,8 @@ export const router = createRouter({
     if (from.matched.length) await waitForPage(to.path)
     // Ignore scroll requests superseded by rapid navigation.
     if (router.currentRoute.value.fullPath !== to.fullPath) return false
+    // ArticleView scrolls after its asynchronous Markdown render.
+    if (to.hash && !savedPosition && to.path.startsWith('/blog/')) return false
     if(to.hash&&!savedPosition){try{return {el:decodeURIComponent(to.hash),top:100,behavior:'instant'}}catch{return false}}
     return savedPosition ? { ...savedPosition, behavior: 'instant' } : { top: 0, behavior: 'instant' }
   },
