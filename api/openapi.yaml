@@ -974,6 +974,7 @@
           }
         },
         "responses": {
+          "413": { "description": "请求体超过 2 MiB，代理可能返回 HTML。" },
           "201": {
             "description": "创建 draft；标题不能为空白；长度 maxLength 为 Unicode 字符数，正文按 UTF-8 字节。",
             "headers": {
@@ -1205,6 +1206,7 @@
           }
         },
         "responses": {
+          "413": { "description": "请求体超过 2 MiB，代理可能返回 HTML。" },
           "200": {
             "description": "省略字段保持不变；categoryId:null 清空分类，tagIds:[] 清空标签；其他字段不接受 null。version 原子递增；过期返回 409。slug 创建后不修改。",
             "headers": {
@@ -2524,7 +2526,7 @@
         }
       }
     },
-    "/api/v1/admin/music/playback-metrics": {
+    "/admin/music/playback-metrics": {
       "get": {
         "summary": "管理员播放聚合指标",
         "description": "只返回准备/首音频耗时累计、拒绝/失败计数、活动解析/流/转码数、输出字节和重新解析次数。没有账号标识、Cookie、凭据版本、会话 ID 或签名 URL。指标为实例级，配额与资源租约在 PostgreSQL 共享。",
@@ -2565,7 +2567,7 @@
         }
       }
     },
-    "/api/v1/music/playback-sessions": {
+    "/music/playback-sessions": {
       "post": {
         "summary": "Create an anonymous cookie-bound Bilibili P1 or NetEase audio session",
         "description": "同源 Origin 和库内 trackId。默认 public_only，账号 fallback 需 licensed 策略及操作员的逐曲公开授权记录。ready 前检查 audience、完整性要求和凭据版本。capability 区分 full/preview/unknown；音频头或曲目时长不证明完整。限流、并发和输出预算可配置，生产 PostgreSQL 共享配额，可信代理由 MUSIC_TRUSTED_PROXIES 明确配置。默认关闭站内播放。",
@@ -2639,7 +2641,7 @@
         }
       }
     },
-    "/api/v1/music/playback-sessions/{id}": {
+    "/music/playback-sessions/{id}": {
       "get": {
         "summary": "Get cookie-bound playback state",
         "parameters": [
@@ -2693,7 +2695,7 @@
         }
       }
     },
-    "/api/v1/music/playback-sessions/{id}/stop": {
+    "/music/playback-sessions/{id}/stop": {
       "post": {
         "summary": "Idempotently cancel resolver and stream; same-origin Origin required",
         "parameters": [
@@ -2735,7 +2737,7 @@
         }
       }
     },
-    "/api/v1/music/streams/{id}": {
+    "/music/streams/{id}": {
       "get": {
         "summary": "Same-domain audio stream routed to media listener",
         "description": "Cookie required. A 200 stream beginning at the session startSeconds; Range ignored, no media persistence. Seek by stopping the old session and creating a replacement with startSeconds when seekMode=restart. At most 4 streams, one per session. After headers, failures abort the connection; poll state for errorCode.",
@@ -5195,6 +5197,56 @@
             "type": "string",
             "pattern": "^[1-9][0-9]*$",
             "description": "事务内递增的公开内容版本，字符串避免 JS 整数精度损失。"
+          },
+          "operations": {
+            "type": "object",
+            "properties": {
+              "expectedBuild": {
+                "type": "string"
+              },
+              "currentBuild": {
+                "type": "string"
+              },
+              "currentRevision": {
+                "type": "string"
+              },
+              "phase": {
+                "type": "string"
+              },
+              "result": {
+                "type": "string"
+              },
+              "heartbeat": {
+                "type": "integer"
+              },
+              "startedAt": {
+                "type": "integer"
+              },
+              "finishedAt": {
+                "type": "integer"
+              },
+              "pendingSince": {
+                "type": "integer"
+              },
+              "timeoutMs": {
+                "type": "integer"
+              },
+              "failures": {
+                "type": "integer"
+              },
+              "busy": {
+                "type": "integer"
+              },
+              "stale": {
+                "type": "integer"
+              },
+              "alerts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "appliedRevision": {
             "type": "string",

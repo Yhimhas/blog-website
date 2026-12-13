@@ -14,10 +14,10 @@ const error = ref('')
 const termError = ref('')
 const retry = ref(0)
 const journal = ref<HTMLElement>()
-const tabs = computed(() => [{ id: 'all', label: '全部文章' }, ...categories.value.map(t => ({ id: t.slug, label: t.name }))])
+const tabs = computed(() => [{ id: 'all', label: '全部文章' }, ...categories.value.map(t => ({ id: 'category:' + t.slug, label: t.name }))])
 const category = computed({
-  get: () => typeof route.query.category === 'string' ? route.query.category : 'all',
-  set: value => { void router.replace({ query: { ...route.query, page: undefined, category: value === 'all' ? undefined : value } }) },
+  get: () => typeof route.query.category === 'string' && route.query.category ? 'category:' + route.query.category : 'all',
+  set: value => { void router.push({ query: { ...route.query, page: undefined, category: value === 'all' ? undefined : value.slice('category:'.length) } }) },
 })
 const query = computed({
   get: () => typeof route.query.q === 'string' ? route.query.q : '',
@@ -34,8 +34,8 @@ watch([category, tabs], () => {
   if (left < list.scrollLeft) list.scrollLeft = left
   else if (right > list.scrollLeft + list.clientWidth) list.scrollLeft = right - list.clientWidth
 }, { flush: 'post' })
-function goPage(value: number) { void router.replace({ query: { ...route.query, page: value } }) }
-function resetFilters() { void router.replace({ query: {} }) }
+function goPage(value: number) { void router.push({ query: { ...route.query, page: value === 1 ? undefined : value } }) }
+function resetFilters() { void router.push({ query: {} }) }
 async function loadCategories() {
   termError.value = ''
   try { categories.value = await blogApi.terms('categories') }
@@ -47,7 +47,7 @@ watch(() => [route.query.q, route.query.category, route.query.tag, route.query.p
   const params = new URLSearchParams({ page: String(page.value), pageSize: '20' })
   for (const key of ['q', 'category', 'tag']) {
     const value = route.query[key]
-    if (typeof value === 'string' && value && !(key === 'category' && value === 'all')) params.set(key, value)
+    if (typeof value === 'string' && value) params.set(key, value)
   }
   loading.value = true; error.value = ''; posts.value = []; total.value = 0
   const timer = setTimeout(async () => {
@@ -86,6 +86,7 @@ watch(() => [route.query.q, route.query.category, route.query.tag, route.query.p
               <span class="search-hint" aria-hidden="true">SEARCH</span>
             </label>
             <p v-if="termError" role="status">{{ termError }} <TechButton variant="outline" :arrow="false" @click="loadCategories">重试分类</TechButton></p>
+            <p v-if="route.query.tag">标签 #{{ route.query.tag }} · <RouterLink :to="{ query: { ...route.query, tag: undefined, page: undefined } }">清除标签</RouterLink></p>
             <TechTabs v-model="category" :items="tabs" label="文章分类">
               <div class="post-list" aria-live="polite" :aria-busy="loading">
                 <p v-if="loading">正在加载文章…</p>
@@ -102,7 +103,7 @@ watch(() => [route.query.q, route.query.category, route.query.tag, route.query.p
                     <div class="post-meta">
                       {{ post.category?.name || '未分类' }} <span>/</span> {{ new Date(post.publishedAt).toLocaleDateString('zh-CN')
                       }}<span
-                        v-if="index === 0 && category === 'all' && !query"
+                        v-if="page === 1 && index === 0 && category === 'all' && !query && !route.query.tag"
                         class="new-label"
                         >LATEST</span
                       >
@@ -112,9 +113,7 @@ watch(() => [route.query.q, route.query.category, route.query.tag, route.query.p
                     </h3>
                     <p>{{ post.summary }}</p>
                     <div class="tags">
-                      <span v-for="tag in post.tags" :key="tag.id"
-                        ># {{ tag.name }}</span
-                      >
+                      <RouterLink v-for="tag in post.tags" :key="tag.id" :to="{ path: '/blog', query: { tag: tag.slug } }"># {{ tag.name }}</RouterLink>
                     </div>
                   </div>
                   <RouterLink class="post-open"

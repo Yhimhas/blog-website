@@ -9,8 +9,7 @@ async function restore() {
   try {
     const session = await blogApi.session()
     if (current === revision) user.value = session.user
-  }
-  catch (error) {
+  } catch (error) {
     if (current === revision) user.value = null
     if (!(error instanceof ApiError && error.status === 401)) throw error
   }

@@ -1,32 +1,19 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { musicAdminApi, type AdminMusicSource, type MusicSyncRun } from '../musicAdminApi'
-import { ApiError } from '../blogApi'
+import { useMusicAdminStatus } from '../useMusicAdminStatus'
+import { useMusicSourceEditor } from '../useMusicSourceEditor'
 import { authSession } from '../authSession'
-const sources=ref<AdminMusicSource[]>([]),runs=ref<MusicSyncRun[]>([]),selected=ref(''),page=ref(1),total=ref(0)
-const loading=ref(true),busy=ref(false),error=ref(''),notice=ref(''),needsLogin=ref(false)
+const {sources,runs,selected,page,total,systemStatus,refresh,showError,loading,error,needsLogin}=useMusicAdminStatus()
+const {editing,edit,save}=useMusicSourceEditor(act)
+const busy=ref(false),notice=ref('')
 const url=ref(''),name=ref(''),reason=ref('导入曲库后补齐当天空推荐'),username=ref(''),password=ref('')
-const editing=ref<{id:string;version:number;displayName:string;minutes:number}|null>(null)
-const systemStatus=ref<Awaited<ReturnType<typeof musicAdminApi.status>>>()
-let disposed=false,timer:ReturnType<typeof setTimeout>|undefined,request:AbortController|undefined
 const time=(s:string|null)=>s ? new Date(s).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}) : '—'
 const outcome=(r:MusicSyncRun)=>({changed:'已更新',unchanged:'无变化',waiting_empty_confirmation:'空结果待复核',cancelled:'已取消',failed:'失败',interrupted:'已中断'}[r.outcome||'']||r.status)
-async function refresh(){
- clearTimeout(timer);request?.abort();const c=new AbortController();request=c
- try{
-  const [data,history,system]=await Promise.all([musicAdminApi.sources(c.signal),musicAdminApi.runs(selected.value,page.value,c.signal),musicAdminApi.status(c.signal)])
-  if(disposed||c.signal.aborted)return
-  sources.value=data;runs.value=history.data;systemStatus.value=system;total.value=history.pagination.total;needsLogin.value=false;error.value=''
- }catch(e){if(!disposed&&!c.signal.aborted)showError(e)}finally{loading.value=false;if(!disposed&&!needsLogin.value)timer=setTimeout(()=>void refresh(),sources.value.some(s=>s.runId)?2000:30000)}
-}
-function showError(e:unknown){if(e instanceof ApiError && (e.status===401||e.status===403))needsLogin.value=true;error.value=e instanceof Error?e.message:'操作失败，请稍后重试。'}
 async function act(fn:()=>Promise<unknown>,message:string){if(busy.value)return;busy.value=true;notice.value='';try{await fn();notice.value=message;await refresh()}catch(e){showError(e)}finally{busy.value=false}}
 async function login(){await act(async()=>{await authSession.login(username.value,password.value);password.value='';if(!authSession.isAdmin.value)throw new Error('此账号没有管理权限');needsLogin.value=false},'已重新登录，输入已保留。')}
-function edit(s:AdminMusicSource){editing.value={id:s.id,version:s.version,displayName:s.displayName||'',minutes:s.syncIntervalSeconds/60}}
-async function save(){const d=editing.value;if(!d)return;await act(async()=>{await musicAdminApi.patch(d.id,{version:d.version,displayName:d.displayName,syncIntervalSeconds:Math.round(d.minutes*60)});editing.value=null},'来源配置已保存。')}
 function cooling(s:AdminMusicSource){return !!s.cooldownUntil&&Date.parse(s.cooldownUntil)>Date.now()}
-onMounted(()=>void refresh());onBeforeUnmount(()=>{disposed=true;clearTimeout(timer);request?.abort()})
 </script>
 <template>
  <main class="admin-music page-shell">
@@ -43,7 +30,7 @@ onMounted(()=>void refresh());onBeforeUnmount(()=>{disposed=true;clearTimeout(ti
     <dl><div><dt>最近检查</dt><dd>{{time(s.lastCheckedAt)}}</dd></div><div><dt>最近成功</dt><dd>{{time(s.syncedAt)}}</dd></div><div><dt>最近变化</dt><dd>{{time(s.lastChangedAt)}}</dd></div><div><dt>下次检查</dt><dd>{{s.autoSyncEnabled?time(s.nextSyncAt):'自动同步已关闭'}}</dd></div><div><dt>状态</dt><dd>{{s.runId?'同步中':s.syncStatus}} · 连续失败 {{s.consecutiveFailures}} 次</dd></div></dl>
     <p v-if="s.syncErrorCode" class="error">{{s.syncErrorCode}}；保留最近成功曲库。{{cooling(s)?`冷却至 ${time(s.cooldownUntil)}`:''}}</p>
     <div class="actions"><button :disabled="busy||!!s.runId||!s.enabled||cooling(s)" @click="act(()=>musicAdminApi.sync(s.id),'同步任务已接收，状态会自动更新。')">立即同步</button><button :disabled="busy" @click="act(()=>musicAdminApi.patch(s.id,{version:s.version,autoSyncEnabled:!s.autoSyncEnabled}),s.autoSyncEnabled?'自动同步已关闭。':'自动同步已开启。')">{{s.autoSyncEnabled?'关闭':'开启'}}自动同步</button><button :disabled="busy" @click="act(()=>musicAdminApi.patch(s.id,{version:s.version,enabled:!s.enabled}),s.enabled?'来源已停用。':'来源已启用。')">{{s.enabled?'停用':'启用'}}来源</button><button @click="edit(s)">编辑显示名与周期</button><button @click="selected=s.id;page=1;refresh()">查看记录</button></div>
-    <form v-if="editing?.id===s.id" @submit.prevent="save"><label>显示名<input v-model="editing.displayName" maxlength="160" placeholder="留空跟随原站"></label><label>同步周期（分钟）<input v-model.number="editing.minutes" type="number" min="5" max="1440" required></label><button :disabled="busy">保存</button><button type="button" @click="editing=null">取消编辑</button></form>
+    <form v-if="editing?.id===s.id" @submit.prevent="save"><label>显示名<input v-model="editing.displayName" :disabled="busy" maxlength="160" placeholder="留空跟随原站"></label><label>同步周期（分钟）<input v-model.number="editing.minutes" :disabled="busy" type="number" min="5" max="1440" required></label><button :disabled="busy">保存</button><button type="button" @click="editing=null">取消编辑</button></form>
    </section>
    <section><h2>同步记录</h2><label>来源<select v-model="selected" @change="page=1;refresh()"><option value="">全部来源</option><option v-for="s in sources" :key="s.id" :value="s.id">{{s.title}}</option></select></label><div class="history"><table><thead><tr><th>开始（上海时间）</th><th>来源 / 触发</th><th>结果</th><th>增 / 删 / 改</th><th>有效 / 源总数 / 跳过</th></tr></thead><tbody><tr v-for="r in runs" :key="r.runId"><td>{{time(r.startedAt)}}</td><td>{{r.sourceId}} / {{r.triggerKind}}</td><td>{{outcome(r)}}<br>{{r.errorCode}}</td><td>{{r.addedCount}} / {{r.removedCount}} / {{r.updatedCount}}</td><td>{{r.candidateCount}} / {{r.sourceCount}} / {{r.skippedCount}}</td></tr></tbody></table></div><p v-if="!runs.length">暂无同步记录。</p><div class="actions"><button :disabled="page<=1" @click="page--;refresh()">上一页</button><span>{{page}} / {{Math.max(1,Math.ceil(total/10))}}</span><button :disabled="page*10>=total" @click="page++;refresh()">下一页</button></div></section>
    <form @submit.prevent="act(()=>musicAdminApi.fillEmpty(reason),'今日空推荐已补齐；发布后保持固定。')"><h2>补齐今日空推荐</h2><p>仅在今天结果为空且已有公共可用候选时生效；操作会留存记录。</p><label>操作原因<input v-model="reason" maxlength="300" required></label><button :disabled="busy">补齐今日空推荐</button></form>

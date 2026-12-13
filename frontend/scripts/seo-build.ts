@@ -87,6 +87,7 @@ export function seoAssets(template: string, origin: string, posts: SeoArticle[],
 }
 
 export function seoPlugin(env: Record<string, string>, mode: string): Plugin {
+  const frontendBuildId = env.FRONTEND_BUILD_ID || ''
   let origin = ''
   let preview = false
   let snapshot: PublicRevision | undefined
@@ -95,6 +96,7 @@ export function seoPlugin(env: Record<string, string>, mode: string): Plugin {
     configResolved(config) {
       preview = mode !== 'production'
       if (!preview && (!env.VITE_SITE_URL || !env.SEO_API_ORIGIN)) throw new Error('正式 SEO 构建需要 VITE_SITE_URL 和 SEO_API_ORIGIN；本地预览使用 --mode development')
+      if (!preview && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(frontendBuildId)) throw new Error('正式构建需要有效的 FRONTEND_BUILD_ID')
       origin = siteOrigin(env.VITE_SITE_URL || 'http://localhost:5173')
       // Reusing a release directory could retain HTML for an archived article.
       const output = resolve(config.root, config.build.outDir)
@@ -105,14 +107,15 @@ export function seoPlugin(env: Record<string, string>, mode: string): Plugin {
       if (!index || index.type !== 'asset') throw new Error('缺少 Vite index.html 构建产物')
       const content = env.SEO_API_ORIGIN ? await loadPublicSnapshot(siteOrigin(env.SEO_API_ORIGIN)) : undefined
       snapshot = content
-      const assets = seoAssets(String(index.source), origin, content?.posts || [], preview)
+      const template = preview ? String(index.source) : String(index.source).replace('</head>', '<meta name="frontend-build-id" content="' + frontendBuildId + '"></head>')
+      const assets = seoAssets(template, origin, content?.posts || [], preview)
       const files = [...new Set([...Object.keys(bundle), ...Object.keys(assets), 'yhimhas-logo.jpg'])].sort()
       index.source = assets['index.html']!
       for (const [fileName, source] of Object.entries(assets)) {
         if (fileName !== 'index.html') this.emitFile({ type: 'asset', fileName, source })
       }
       this.emitFile({ type: 'asset', fileName: 'seo-release.json', source: JSON.stringify({
-        revision: content?.revision || '0', sourceId: content?.sourceId || '', origin, preview, files,
+        revision: content?.revision || '0', sourceId: content?.sourceId || '', origin, frontendBuildId, preview, files,
       }) })
     },
     async writeBundle() {

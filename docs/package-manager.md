@@ -12,12 +12,17 @@
 pnpm --version
 pnpm install
 pnpm run dev --host localhost --port 5173 --strictPort
+pnpm run lint
+pnpm run format:check
+pnpm run test:e2e
 pnpm run test:content
 pnpm run test:blog
 pnpm run test:music
 pnpm run test:seo
 pnpm run type-check
 ```
+
+首次运行浏览器回归前，使用 `pnpm exec playwright install chromium --only-shell` 安装当前版本的浏览器。在共享缓存机器上，先在当前进程环境设置 `PLAYWRIGHT_SKIP_BROWSER_GC=1` 保留其他版本缓存。
 
 CI 或复现锁定依赖时使用 `pnpm install --frozen-lockfile`。需要完整构建依赖时不要省略 devDependencies。调用已安装工具用 `pnpm exec`，不用 `npx`。
 
@@ -27,7 +32,7 @@ CI 或复现锁定依赖时使用 `pnpm install --frozen-lockfile`。需要完�
 # 本地验证：不用于正式发布，使用独立输出目录。
 pnpm run build --mode development --outDir dist/pnpm-preview-001
 
-# 正式构建：先配置所需环境和可访问的新版 API，每次使用新空目录。
+# 正式构建：先配置 FRONTEND_BUILD_ID 等所需环境和可访问的新版 API，每次使用新空目录。
 pnpm run build --outDir dist/releases/release-001
 ```
 

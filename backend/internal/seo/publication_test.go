@@ -204,7 +204,7 @@ func TestWorkerRetriesCoalescesAndRecoversUnacknowledgedSwitch(t *testing.T) {
 	db := publicationDB(t)
 	base := retainedDir(t)
 	ctx := context.Background()
-	w := Worker{DB: db, Origin: testOrigin, Layout: Layout{Releases: filepath.Join(base, "releases"), Current: filepath.Join(base, "current"), Assets: filepath.Join(base, "assets")}}
+	w := Worker{DB: db, FrontendBuildID: "A", Origin: testOrigin, Layout: Layout{Releases: filepath.Join(base, "releases"), Current: filepath.Join(base, "current"), Assets: filepath.Join(base, "assets")}}
 	builds := 0
 	w.Build = func(ctx context.Context, release string) error {
 		builds++
@@ -223,7 +223,7 @@ func TestWorkerRetriesCoalescesAndRecoversUnacknowledgedSwitch(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		fixtureRelease(t, release, strconv.FormatInt(state.Revision, 10), state.SourceID)
+		fixtureBuild(t, release, strconv.FormatInt(state.Revision, 10), state.SourceID, w.FrontendBuildID)
 		return nil
 	}
 	if err := w.Run(ctx); err != nil {
@@ -272,5 +272,29 @@ func TestWorkerRetriesCoalescesAndRecoversUnacknowledgedSwitch(t *testing.T) {
 	current, err = ReadManifest(w.Layout.Current, testOrigin)
 	if err != nil || current.Revision != "3" || builds != 4 {
 		t.Fatal("updates did not coalesce", current, builds, err)
+	}
+	w.FrontendBuildID = "B"
+	w.Build = func(_ context.Context, release string) error {
+		fixtureRelease(t, release, "3", state.SourceID)
+		return nil
+	}
+	if err := w.Run(ctx); err == nil {
+		t.Fatal("accepted mismatched build")
+	}
+	if current, err := ReadManifest(w.Layout.Current, testOrigin); err != nil || current.FrontendBuildID != "A" {
+		t.Fatal("lost previous release")
+	}
+	w.Build = originalBuild
+	for i, id := range []string{"B", "A"} {
+		w.FrontendBuildID = id
+		for range 2 {
+			if err := w.Run(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		current, err := ReadManifest(w.Layout.Current, testOrigin)
+		if err != nil || current.FrontendBuildID != id || current.Revision != "3" || builds != 5+i {
+			t.Fatal("frontend-only switch or rollback failed", current, builds, err)
+		}
 	}
 }

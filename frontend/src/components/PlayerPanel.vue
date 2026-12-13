@@ -50,7 +50,7 @@ const choose=(id:string)=>emit('choose',id),favorite=(id:string)=>emit('favorite
             <MusicIcon name="heart" />
           </button>
           <button
-            :disabled="trackQueue.length < 2"
+            :disabled="!trackQueue.length"
             aria-label="上一首"
             @click="stepTrack(-1)"
           >
@@ -66,7 +66,7 @@ const choose=(id:string)=>emit('choose',id),favorite=(id:string)=>emit('favorite
             <span>在{{ platformName }}打开 ↗</span>
           </a>
           <button
-            :disabled="trackQueue.length < 2"
+            :disabled="!trackQueue.length"
             aria-label="下一首"
             @click="stepTrack(1)"
           >

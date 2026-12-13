@@ -23,14 +23,27 @@ import (
 func main() {
 	force := flag.Bool("force", false, "build even if the current revision is published (frontend release)")
 	status := flag.Bool("status", false, "print durable publication state without building")
+	supervised := flag.Bool("supervised", false, "send structured worker events on descriptor 3")
 	flag.Parse()
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if *supervised {
+		events := os.NewFile(3, "worker-events")
+		if events == nil {
+			os.Exit(1)
+		}
+		defer events.Close()
+		logger = slog.New(slog.NewJSONHandler(events, nil))
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, logger, *force, *status); err != nil {
 		if errors.Is(err, seo.ErrBusy) {
-			logger.Info("SEO publisher already running; next timer run will recheck")
-			return
+			logger.Info("SEO publisher busy")
+			os.Exit(75)
+		}
+		if errors.Is(err, seo.ErrStale) {
+			logger.Info("SEO snapshot stale")
+			os.Exit(76)
 		}
 		logger.Error("SEO refresh failed", "error", err)
 		os.Exit(1)
@@ -81,7 +94,8 @@ func run(ctx context.Context, logger *slog.Logger, force, status bool) error {
 	}
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	worker := seo.Worker{DB: db, Origin: strings.TrimSuffix(origin, "/"), Force: force, Logger: logger,
+	logger.Info("SEO timeout", "timeoutMs", timeout.Milliseconds())
+	worker := seo.Worker{DB: db, FrontendBuildID: os.Getenv("FRONTEND_BUILD_ID"), Origin: strings.TrimSuffix(origin, "/"), Force: force, Logger: logger,
 		Layout: seo.Layout{Releases: os.Getenv("SEO_RELEASES_DIR"), Current: os.Getenv("SEO_CURRENT_LINK"), Assets: os.Getenv("SEO_ASSETS_DIR")},
 		Build: func(ctx context.Context, release string) error {
 			command := exec.CommandContext(ctx, "pnpm", "run", "build-only", "--mode", "production", "--outDir", release, "--configLoader", "runner")

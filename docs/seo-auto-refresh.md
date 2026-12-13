@@ -2,13 +2,13 @@
 
 > 后续操作统一使用 pnpm，见 [包管理约定](package-manager.md)。下文验收部分的 npm 命令保留为当时执行记录。
 
-更新日期：2026-10-03。静态页面和元信息说明见 [SEO 与链接分享](seo-and-sharing.md)。本文描述当前实现与安装步骤；提供模板不表示已经启用生产服务。
+更新于 2026-12-13。Docker Worker 的构建标识、退避和独立监控见[部署手册](docker-deployment.md)。静态页面和元信息说明见 [SEO 与链接分享](seo-and-sharing.md)。本文描述当前实现与安装步骤；提供模板不表示已经启用生产服务。
 
 ## 触发与一致性
 
 1. 迁移 `000006_seo_publication` 新建单行状态与 posts trigger，初始 revision=1、appliedRevision=0，已有文章也会触发首次构建。发布、发布修订、归档或公开 SEO 字段变化，在文章事务内增加 revision；失败时一起回滚。草稿、未发布修订、失败/冲突请求不触发。字符串版本避免 JS 整数精度损失。
 2. 独立 `seo-refresh` 每次只尝试一个构建。systemd timer 启动时检查，任务结束约 15 秒后再次检查；连续变化合并为最新版本。PostgreSQL session advisory lock 阻止多个实例并行发布；丢失连接不能继续切换，因为最终事务仍使用持锁连接。失败与 pending 持久保存，重启后补偿。
-3. 每次预留新的 `releases/revision-<revision>-<随机编号>/`。插件在读取前、读取后和文件写完后复核版本。Worker 再检查 manifest、文件清单、站点 origin、preview 标志及数据库 sourceId，避免混合快照、错误数据库或预览产物上线。
+3. 每次预留新的 `releases/revision-<revision>-<随机编号>/`。插件在读取前、读取后和文件写完后复核版本。Worker 再检查 manifest、frontendBuildId、HTML 标记、文件清单、站点 origin、preview 标志及数据库 sourceId，避免混合快照、错误数据库或预览产物上线。
 4. 完整构建的 hashed JS/CSS 复制到独立不可变 assets 库。同名不同内容拒绝覆盖，旧资源保持可访问。新目录不合并旧 HTML，归档文章不会从旧目录残留进入当前 Web root。
 5. 最终短事务锁住版本状态行，复核 revision 后，通过同目录临时 symlink + Linux `rename` 原子替换 current，再确认 appliedRevision。文章 trigger 更新同一行，新公开提交只能在切换完成后继续，不会在整个构建期间锁住编辑。后续版本保持 pending，下一任务继续处理。
 6. 构建/复核/资源复制失败时保留旧 current；切换失败不确认。rename 成功、数据库确认前中断时，下次任务从 current manifest 恢复确认。所有旧目录与失败产物保留，不删除普通文件；current 若为普通文件/目录则拒绝接管。
@@ -54,7 +54,7 @@
 - 后台文章管理直接展示上述状态，每 5 秒检查一次，可点击「刷新静态状态」手动复查。发布/归档成功后立即清除旧确认并显示待更新，再读取最新状态；旧请求不能覆盖新的待更新提示。未执行过任务时提醒确认自动刷新服务启用，失败时提示检查发布任务；接口失败或旧后台缺少此接口时显示「无法确认」，不将数据库成功误报为静态访问已生效。退出登录或离开管理页会停止检查并取消请求。
 - 在服务运行目录、加载同一进程环境后执行 `seo-refresh --status` 可只读查看数据库状态。故障先检查 service 日志、API `/ready`、Node/pnpm PATH、域名、权限及 manifest；不修改 appliedRevision 来伪造成功。失败目录保留，下次使用新目录。
 - systemd 的 control-group 在任务中断时结束该任务的 pnpm/Vite 子进程，不结束其他应用。CLI 也在超时/退出时取消构建进程组。任务默认最长 5 分钟，SEO_BUILD_TIMEOUT 可设为 1 秒至 30 分钟。
-- 仅前端源码变化不会增加文章版本。完成源码、依赖及检查后，在相同运行目录和配置下执行 `seo-refresh --force`；它仍遵守互斥和公开版本保护。强制发布失败须修复后重新执行 `--force`；普通 timer 只负责公开内容版本的收敛。
+- 前端仅改源码也须提供新的公开 `FRONTEND_BUILD_ID`。正常轮询核对标识、内容、来源和文件，旧 manifest 触发重建。持锁退出 75，过期退出 76；成功后使用[部署复核](docker-deployment.md)确认入口。手工强制构建仍须提供标识。
 - 回退前端时保留历史目录，回退源码后执行 `--force`，重新生成当前公开版本。直接设旧目录为 root 可能恢复已归档文章，不能作为内容安全回退。所有失败构建、旧目录与 staging 文件均保留，由站长审查后处理。
 
 ## 验证与保留产物（2026-10-03）

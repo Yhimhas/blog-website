@@ -25,11 +25,14 @@ RUN pnpm install --frozen-lockfile \
 
 COPY runtime/bin/ /opt/blog/bin/
 COPY tooling/yt-dlp /usr/local/bin/yt-dlp
-COPY deploy/start-seo-refresh.mjs /opt/blog/start-seo-refresh.mjs
+COPY deploy/start-seo-refresh.mjs deploy/operations.mjs /opt/blog/
 RUN chmod 0755 /opt/blog/bin/* /usr/local/bin/yt-dlp \
     && ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libmp3lame \
     && yt-dlp --version
 
+ARG FRONTEND_BUILD_ID
+RUN test -n "$FRONTEND_BUILD_ID" && test "${#FRONTEND_BUILD_ID}" -le 128 && printf '%s' "$FRONTEND_BUILD_ID" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+ENV FRONTEND_BUILD_ID=$FRONTEND_BUILD_ID
 USER 1000:1000
 ENV pnpm_config_verify_deps_before_run=false
 CMD ["/opt/blog/bin/api"]

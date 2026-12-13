@@ -21,6 +21,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -182,7 +183,10 @@ func NewDatabaseHandler(db *gorm.DB, cfg Config, logger *slog.Logger, m *music.S
 	admin.GET("/seo", func(c *gin.Context) {
 		p, err := seo.Read(c.Request.Context(), db)
 		if !handleError(c, err, "NOT_FOUND") {
-			data(c, 200, p)
+			data(c, 200, struct {
+				seo.Publication
+				Operations *seo.Operations `json:"operations,omitempty"`
+			}{p, seo.ReadOperations(os.Getenv("SEO_OPERATIONS_DIR"), time.Now())})
 		}
 	})
 	for _, table := range []string{"categories", "tags"} {
@@ -323,6 +327,11 @@ func decode(c *gin.Context, dst any) bool {
 		return false
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 2*1024*1024))
+	var oversized *http.MaxBytesError
+	if errors.As(err, &oversized) {
+		apiFail(c, 413, "BODY_TOO_LARGE", "请求体超过 2 MiB")
+		return false
+	}
 	if err != nil || !utf8.Valid(body) || bytes.Equal(bytes.TrimSpace(body), []byte("null")) {
 		apiFail(c, 400, "INVALID_BODY", "JSON 无效或请求体过大")
 		return false

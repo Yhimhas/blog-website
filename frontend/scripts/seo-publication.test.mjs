@@ -19,6 +19,17 @@ test('receipt transitions distinguish pending, last failure, completion and unav
   const model = monitor(t, { request: async () => { if (fail) throw new Error('offline'); return result } })
   await model.start()
   assert.equal(model.state.value.status, 'current')
+  // A receipt for the same content revision cannot confirm a different frontend.
+  const operations = { expectedBuild: 'B', currentBuild: 'A', currentRevision: receipt.revision, pendingSince: 1, failures: 0, alerts: [] }
+  result = { ...receipt, operations }
+  await model.refresh()
+  assert.equal(model.state.value.status, 'pending')
+  result = { ...receipt, operations: { ...operations, failures: 3 } }
+  await model.refresh()
+  assert.equal(model.state.value.status, 'failed')
+  result = { ...receipt, operations: { ...operations, currentBuild: 'B', pendingSince: 0 } }
+  await model.refresh()
+  assert.equal(model.state.value.status, 'current')
   result = { ...receipt, appliedRevision: '9007199254740992', lastAttemptAt: null }
   await model.refresh()
   assert.equal(model.state.value.status, 'pending')

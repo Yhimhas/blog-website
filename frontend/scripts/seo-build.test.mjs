@@ -48,7 +48,7 @@ test('production outputs follow publication, update and archive; a late mutation
   async function build(name, expected = 0) {
     const directory = join(root, name)
     const child = spawn(pnpmIsJavaScript ? process.execPath : 'pnpm', [...(pnpmIsJavaScript ? [pnpmEntry] : []), 'run', 'build-only', '--mode', 'production', '--configLoader', 'runner', '--outDir', directory], {
-      cwd: frontend, env: { ...process.env, VITE_SITE_URL: origin, SEO_API_ORIGIN: apiOrigin }, stdio: ['ignore', 'pipe', 'pipe'],
+      cwd: frontend, env: { ...process.env, FRONTEND_BUILD_ID: name === 'missing' ? '' : 'ci-123', VITE_SITE_URL: origin, SEO_API_ORIGIN: apiOrigin }, stdio: ['ignore', 'pipe', 'pipe'],
     })
     children.add(child)
     let output = ''
@@ -58,6 +58,7 @@ test('production outputs follow publication, update and archive; a late mutation
     assert.equal(code, expected, output)
     return { directory, output }
   }
+  assert.match((await build('missing', 1)).output, /FRONTEND_BUILD_ID/)
   const published = await build('published')
   assert.match(await readFile(join(published.directory, 'blog/refresh-test/index.html'), 'utf8'), /Published body/)
   revision++
@@ -69,6 +70,10 @@ test('production outputs follow publication, update and archive; a late mutation
   const manifest = JSON.parse(await readFile(join(updated.directory, 'seo-release.json'), 'utf8'))
   assert.equal(manifest.revision, '2')
   assert.equal(manifest.sourceId, sourceId)
+  assert.equal(manifest.frontendBuildId, 'ci-123')
+  for (const file of manifest.files.filter(file => file.endsWith('.html'))) {
+    assert.match(await readFile(join(updated.directory, file), 'utf8'), /<meta name="frontend-build-id" content="ci-123">/)
+  }
   for (const file of manifest.files) assert.ok((await stat(join(updated.directory, file))).size > 0, file)
   revision++
   posts = []

@@ -41,7 +41,17 @@ watch(() => [props.id, retry.value], async (_, __, cleanup) => {
   } finally { if (!controller.signal.aborted) {
     loading.value = false
     await nextTick()
-    if(!controller.signal.aborted&&post.value){if(route.hash){try{document.getElementById(decodeURIComponent(route.hash.slice(1)))?.scrollIntoView({block:'start',behavior:'instant'})}catch{}}measure()}
+    if (!controller.signal.aborted && post.value) {
+      if (route.hash) {
+        try {
+          const id = decodeURIComponent(route.hash.slice(1))
+          document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'instant' })
+        } catch {
+          // A malformed URL fragment must not prevent reading progress updates.
+        }
+      }
+      measure()
+    }
   } }
 }, { immediate: true })
 </script>
@@ -54,7 +64,7 @@ watch(() => [props.id, retry.value], async (_, __, cleanup) => {
     <header class="article-header">
       <div class="eyebrow">JOURNAL / <time :datetime="post.publishedAt">{{ new Date(post.publishedAt).toLocaleDateString('zh-CN') }}</time></div>
       <h1>{{ post.title }}</h1>
-      <div class="tags"><span v-for="tag in post.tags" :key="tag.id"># {{ tag.name }}</span></div>
+      <div class="tags"><RouterLink v-for="tag in post.tags" :key="tag.id" :to="{ path: '/blog', query: { tag: tag.slug } }"># {{ tag.name }}</RouterLink></div>
     </header>
     <div class="reading-progress" role="progressbar" aria-label="阅读进度" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100"><span :style="{width:`${progress}%`}" /></div>
     <nav v-if="documentContent.headings.length" class="article-toc" aria-label="文章目录"><details open><summary>文章目录</summary><ol><li v-for="heading in documentContent.headings" :key="heading.id" :style="{paddingLeft:`${Math.max(0,heading.level-2)*12}px`}"><RouterLink :to="{hash:`#${heading.id}`}">{{heading.text}}</RouterLink></li></ol></details></nav>

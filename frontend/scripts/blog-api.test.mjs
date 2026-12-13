@@ -36,6 +36,7 @@ test('login → CSRF session → create → edit → publish → public slug use
   const updated = await blogApi.update(created.id, created.version, patch)
   const result = await blogApi.publish(updated.id, updated.version)
   assert.equal(result.status, 'published')
+  assert.equal(result.slug, slug)
   assert.equal((await blogApi.post(result.slug)).contentMarkdown, edited.contentMarkdown)
   await blogApi.logout()
   assert.equal(index, calls.length)

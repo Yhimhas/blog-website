@@ -96,7 +96,7 @@ test('build emits a complete receipt and rechecks after writing, before success'
   globalThis.fetch = async url => url.endsWith('/seo/revision') ? Response.json({ data: current }) :
     url.includes('/posts?') ? Response.json({ data: [{ slug: post.slug }], pagination: { total: 1 } }) : Response.json({ data: post })
   try {
-    const plugin = seoPlugin({ VITE_SITE_URL: 'https://example.test', SEO_API_ORIGIN: 'http://localhost:8081' }, 'production')
+    const plugin = seoPlugin({ FRONTEND_BUILD_ID: 'test-123', VITE_SITE_URL: 'https://example.test', SEO_API_ORIGIN: 'http://localhost:8081' }, 'production')
     plugin.configResolved({ root: fileURLToPath(new URL('..', import.meta.url)), build: { outDir: 'dist/not-created-receipt-test' } })
     const emitted = []
     await plugin.generateBundle.call({ emitFile: asset => emitted.push(asset) }, {}, { 'index.html': { type: 'asset', source: template }, 'assets/app.js': { type: 'chunk' } })
@@ -104,6 +104,7 @@ test('build emits a complete receipt and rechecks after writing, before success'
     assert.equal(receipt.revision, revision.revision)
     assert.equal(receipt.sourceId, revision.sourceId)
     assert.equal(receipt.preview, false)
+    assert.equal(receipt.frontendBuildId, 'test-123')
     assert.ok(receipt.files.includes('blog/hello/index.html'))
     assert.ok(receipt.files.includes('assets/app.js'))
     await plugin.writeBundle()
@@ -118,6 +119,10 @@ test('production configuration cannot silently publish localhost or reuse an exi
   for (const value of ['javascript:alert(1)', 'https://a.test/path', 'https://a.test/?q=1', 'https://user:secret@a.test']) assert.throws(() => siteOrigin(value))
   const missing = seoPlugin({}, 'production')
   assert.throws(() => missing.configResolved({}), /VITE_SITE_URL/)
-  const existing = seoPlugin({ VITE_SITE_URL: 'https://example.test', SEO_API_ORIGIN: 'http://localhost:8081' }, 'production')
+  for (const id of ['', 'a b', 'x">', 'a'.repeat(129)]) {
+    const invalid = seoPlugin({ FRONTEND_BUILD_ID: id, VITE_SITE_URL: 'https://example.test', SEO_API_ORIGIN: 'http://localhost:8081' }, 'production')
+    assert.throws(() => invalid.configResolved({}), /FRONTEND_BUILD_ID/)
+  }
+  const existing = seoPlugin({ FRONTEND_BUILD_ID: 'test-123', VITE_SITE_URL: 'https://example.test', SEO_API_ORIGIN: 'http://localhost:8081' }, 'production')
   assert.throws(() => existing.configResolved({ root: fileURLToPath(new URL('..', import.meta.url)), build: { outDir: '.' } }), /新的空输出目录/)
 })
