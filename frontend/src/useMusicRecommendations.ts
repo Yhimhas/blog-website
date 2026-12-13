@@ -1,6 +1,10 @@
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { dailySelection } from './musicDaily.ts'
-import { fetchRecommendations, type DailyRecommendations, type RecommendationTrack } from './musicRecommendations.ts'
+import {
+  fetchRecommendations,
+  type DailyRecommendations,
+  type RecommendationTrack,
+} from './musicRecommendations.ts'
 
 type RecommendationState =
   | { status: 'loading' }
@@ -26,7 +30,10 @@ export function useMusicRecommendations(options: {
     clearTimeout(timer)
     if (localFallback) {
       const items = dailySelection(options.localTracks, options.day.value)
-      state.value = { status: items.length ? 'ready' : 'empty', data: { date: options.day.value, timezone: 'Asia/Shanghai', items } }
+      state.value = {
+        status: items.length ? 'ready' : 'empty',
+        data: { date: options.day.value, timezone: 'Asia/Shanghai', items },
+      }
       return
     }
     state.value = { status: 'loading' }
@@ -56,7 +63,7 @@ export function useMusicRecommendations(options: {
     controller?.abort()
     clearTimeout(timer)
   })
-  const recommendations = computed(() => 'data' in state.value ? state.value.data.items : [])
-  const recommendationDate = computed(() => 'data' in state.value ? state.value.data.date : undefined)
+  const recommendations = computed(() => ('data' in state.value ? state.value.data.items : []))
+  const recommendationDate = computed(() => ('data' in state.value ? state.value.data.date : undefined))
   return { state, recommendations, recommendationDate, localFallback, reload }
 }
