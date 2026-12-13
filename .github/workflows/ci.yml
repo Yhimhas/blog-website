@@ -24,7 +24,7 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg nginx
       - run: mkdir -p validation/music
       - name: Unit tests and vet
         working-directory: backend
@@ -37,6 +37,26 @@ jobs:
           set -o pipefail
           go test -race -count=1 -json ./internal/storage ./internal/seo ./internal/platform | tee ../validation/database-tests.jsonl
           node -e "const fs=require('fs');const rows=fs.readFileSync('../validation/database-tests.jsonl','utf8').trim().split('\n').map(JSON.parse);const skips=rows.filter(r=>r.Action==='skip');if(skips.length){console.error(skips);process.exit(1)}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.4.1'
+      - name: Isolated HTTPS publication and recovery
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: blog_ci
+          PGPASSWORD: disposable-ci-password
+          TEST_DATABASE_URL: postgres://blog_ci:disposable-ci-password@127.0.0.1:5432/release_test_1?sslmode=disable
+        run: |
+          export RELEASE_TEST_BIN="$RUNNER_TEMP/release-bin" SEO_FRONTEND_DIR="$PWD/frontend"
+          mkdir -p "$RELEASE_TEST_BIN"
+          (cd backend && go build -o "$RELEASE_TEST_BIN/" ./cmd/...)
+          (cd frontend && pnpm install --frozen-lockfile)
+          export PATH="/usr/lib/postgresql/17/bin:$PATH"
+          createdb release_test_1
+          bash deploy/test-release.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -56,6 +76,9 @@ jobs:
         working-directory: frontend
         run: |
           pnpm install --frozen-lockfile
+          pnpm run lint
+          pnpm run format:check
+          node --test ../deploy/operations.test.mjs
           pnpm run type-check
           pnpm run test:content
           pnpm run test:music
@@ -63,3 +86,5 @@ jobs:
           pnpm run test:seo
           pnpm run test:seo:build
           pnpm run build --mode development --outDir dist/ci-validation
+          pnpm exec playwright install --with-deps chromium --only-shell
+          pnpm run test:e2e
