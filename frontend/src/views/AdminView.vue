@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, RouterLink, useRouter } from 'vue-router'
-import { ApiError, blogApi, type AdminPost, type PostInput, type Term, type TermKind } from '../blogApi'
+import { ApiError, blogApi, type AdminPost, type Term } from '../blogApi'
 import { renderMarkdown } from '../markdown'
 import { authSession } from '../authSession'
 import { useSeoPublication } from '../useSeoPublication'
 import SeoPublicationStatus from '../components/SeoPublicationStatus.vue'
+
+import { useArticleEditor } from '../useArticleEditor'
+import { useTermEditor } from '../useTermEditor'
 
 const checking = ref(true)
 const router = useRouter()
@@ -24,36 +27,8 @@ const tags = ref<Term[]>([])
 const page = ref(1)
 const statusFilter = ref<AdminPost['status'] | ''>('')
 const total = ref(0)
-const selected = ref<AdminPost>()
-const editing = ref(false)
-const blank = (): PostInput => ({ slug: '', title: '', summary: '', contentMarkdown: '', categoryId: null, tagIds: [] })
-const form = reactive<PostInput>(blank())
-const snapshot = ref(JSON.stringify(form))
-const dirty = computed(() => editing.value && snapshot.value !== JSON.stringify(form))
-const autoSaveEnabled=ref(false),autoSaveMessage=ref(''),autoSavePaused=ref(false),autoSaving=ref(false)
-let autoSaveTimer:ReturnType<typeof setTimeout>|undefined
-watch(()=>[JSON.stringify(form),authenticated.value,autoSaveEnabled.value,conflict.value,busy.value,autoSaving.value,selected.value?.id],()=>{
- clearTimeout(autoSaveTimer)
- if(autoSaveEnabled.value&&!autoSavePaused.value&&authenticated.value&&selected.value&&dirty.value&&!conflict.value&&!busy.value&&!autoSaving.value)autoSaveTimer=setTimeout(()=>void autoSaveRevision(),2000)
-})
-watch(autoSaveEnabled,()=>{autoSavePaused.value=false;autoSaveMessage.value=autoSaveEnabled.value?'输入变化后自动保存修订，不自动发布。':''})
-async function autoSaveRevision(){
- const current=selected.value;if(!autoSaveEnabled.value||autoSavePaused.value||!current||!authenticated.value||!dirty.value||conflict.value||busy.value||autoSaving.value)return
- const captured=JSON.stringify(form),{slug,...input}=JSON.parse(captured) as PostInput
- autoSaving.value=true;autoSaveMessage.value='正在保存修订…'
- try{const result=await blogApi.update(current.id,current.version,input);if(selected.value?.id!==current.id)return;selected.value=result;snapshot.value=captured;autoSaveMessage.value='修订已自动保存，公开内容未改变。'}
- catch(e){autoSavePaused.value=true;autoSaveMessage.value='自动保存已暂停，输入保留；处理错误后重新开启。';handleError(e)}finally{autoSaving.value=false}
-}
-onBeforeUnmount(()=>clearTimeout(autoSaveTimer))
-const termKind = ref<TermKind>('categories')
-const termPanel = ref<HTMLDetailsElement>()
-const termEditing = ref(false)
-const termId = ref<string>()
-const termForm = reactive({ name: '', slug: '' })
-const termSnapshot = ref(JSON.stringify(termForm))
-const termDirty = computed(() => termEditing.value && termSnapshot.value !== JSON.stringify(termForm))
-const termItems = computed(() => termKind.value === 'categories' ? categories.value : tags.value)
-const termLabel = computed(() => termKind.value === 'categories' ? '分类' : '标签')
+const { selected, editing, blank, form, snapshot, dirty, autoSaveEnabled, autoSaveMessage, autoSavePaused, autoSaving, autoSaveRevision, fill } = useArticleEditor(authenticated,busy,conflict,handleError)
+const { termKind, termPanel, termEditing, termId, termForm, termSnapshot, termDirty, termItems, termLabel, editTerm, openTermManager, cancelTerm } = useTermEditor(categories,tags,busy)
 const preview = computed(() => renderMarkdown(form.contentMarkdown))
 const statusNames = { draft: '草稿', published: '已发布', archived: '已归档' }
 const allowedToLeave = () => !busy.value && !autoSaving.value && (!(dirty.value || termDirty.value) || window.confirm('有尚未保存的文章或分类标签修改，离开将丢失这些输入。请先保存或导出备份，确定离开吗？'))
@@ -141,15 +116,6 @@ function exportBackup() {
     } finally { window.setTimeout(() => URL.revokeObjectURL(url), 1000) }
   } catch { error.value = '无法导出备份，请先复制当前编辑内容，再重新登录。' }
 }
-function fill(post?: AdminPost) {
-  selected.value = post
-  const content = post?.revision ?? post
-  Object.assign(form, post ? {
-    slug: post.slug, title: content!.title, summary: content!.summary, contentMarkdown: content!.contentMarkdown,
-    categoryId: content!.categoryId, tagIds: [...content!.tagIds],
-  } : blank())
-  snapshot.value = JSON.stringify(form); editing.value = true; conflict.value = false
-}
 function newPost() {
   if (!allowedToLeave()) return
   fill(); error.value = ''; notice.value = ''
@@ -205,18 +171,6 @@ async function filterPosts(event: Event) {
   const value = (event.target as HTMLSelectElement).value as typeof statusFilter.value
   await run(async () => { statusFilter.value = value; page.value = 1; await refreshList() })
 }
-function editTerm(term?: Term, kind = termKind.value) {
-  if (busy.value || (termDirty.value && !window.confirm('分类标签有未保存的修改，确定放弃这些修改吗？'))) return
-  termKind.value = kind; termId.value = term?.id
-  Object.assign(termForm, { name: term?.name ?? '', slug: term?.slug ?? '' })
-  termSnapshot.value = JSON.stringify(termForm); termEditing.value = true
-}
-function openTermManager() {
-  if (!termPanel.value) return
-  termPanel.value.open = true
-  termPanel.value.scrollIntoView({ block: 'start' })
-  termPanel.value.querySelector('summary')?.focus()
-}
 async function saveTerm() {
   await run(async () => {
     const term = await blogApi.saveTerm(termKind.value, { name: termForm.name.trim(), slug: termForm.slug }, termId.value)
@@ -241,10 +195,6 @@ async function deleteTerm(term: Term) {
     notice.value = `${termLabel.value}已删除。`
     await loadWorkspace()
   }, 'term')
-}
-function cancelTerm() {
-  if (termDirty.value && !window.confirm('确定放弃尚未保存的分类标签修改吗？')) return
-  termEditing.value = false
 }
 async function changePage(value: number) { await run(async () => { page.value = value; await refreshList() }) }
 async function logout() {
