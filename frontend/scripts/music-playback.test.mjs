@@ -19,7 +19,7 @@ const response=data=>new Response(JSON.stringify({data,libraryVersion:'1'}),{hea
 
 test('a successful background library refresh leaves paused audio, volume and the original queue intact',async t=>{
  globalThis.Audio=AudioMock;AudioMock.reject=false;let version='1'
- t.mock.method(globalThis,'fetch',async(url,options)=>{if(url.endsWith('/stop'))return new Response(null,{status:204});if(url.endsWith('/playlists'))return Response.json({data:[{id:'bilibili:1',provider:'bilibili',title:'list',sourceUrl:'https://space.bilibili.com/1/favlist?fid=1',syncStatus:'ready'}],libraryVersion:version});if(url.includes('/tracks?'))return Response.json({data:[{id:track.id,provider:'bilibili',title:version==='1'?'old title':'new title',sourceUrl:track.url,availability:'unknown'}],pagination:{page:1,pageSize:50,total:1},libraryVersion:version});return response(session('preserved'))})
+ t.mock.method(globalThis,'fetch',async(url)=>{if(url.endsWith('/stop'))return new Response(null,{status:204});if(url.endsWith('/playlists'))return Response.json({data:[{id:'bilibili:1',provider:'bilibili',title:'list',sourceUrl:'https://space.bilibili.com/1/favlist?fid=1',syncStatus:'ready'}],libraryVersion:version});if(url.includes('/tracks?'))return Response.json({data:[{id:track.id,provider:'bilibili',title:version==='1'?'old title':'new title',sourceUrl:track.url,availability:'unknown'}],pagination:{page:1,pageSize:50,total:1},libraryVersion:version});return response(session('preserved'))})
  const scope=effectScope();t.after(()=>scope.stop());const {lib,p}=scope.run(()=>({lib:useMusicLibrary(),p:useMusicPlayer()}));await lib.reload();p.setVolume(.21);await p.play({...track,title:'old title'},[track]);await p.toggle();const audio=AudioMock.instances.at(-1),instances=AudioMock.instances.length;version='2';await lib.reload(false)
  assert.equal(lib.playlists.value[0].tracks[0].title,'new title');assert.equal(p.state.value,'paused');assert.equal(p.track.value.title,'old title');assert.equal(p.queue.value[0].id,track.id);assert.equal(p.volume.value,.21);assert.equal(audio.src,'/api/v1/music/streams/preserved');assert.equal(AudioMock.instances.length,instances)
 })
@@ -41,7 +41,7 @@ test('late creation cannot replace latest audio; stop releases source',async()=>
  assert.equal(p.track.value.id,'two');assert.equal(p.state.value,'playing');assert.ok(stops.some(x=>x.includes('first')));const audio=AudioMock.instances.at(-1);p.stop();assert.equal(audio.src,'');scope.stop()
 })
 test('autoplay rejection is visible; media error does not skip songs',async()=>{
- globalThis.Audio=AudioMock;AudioMock.reject=true;globalThis.fetch=async(url,options)=>url.endsWith('/stop')?new Response(null,{status:204}):response(session('id'))
+ globalThis.Audio=AudioMock;AudioMock.reject=true;globalThis.fetch=async(url)=>url.endsWith('/stop')?new Response(null,{status:204}):response(session('id'))
  const scope=effectScope();const p=scope.run(()=>useMusicPlayer());await p.play(track,[track,{...track,id:'next'}]);assert.equal(p.state.value,'blocked');AudioMock.reject=false;await p.toggle();assert.equal(p.state.value,'playing');AudioMock.instances.at(-1).dispatchEvent(new Event('error'));assert.equal(p.track.value.id,track.id);assert.equal(p.state.value,'error');scope.stop()
 })
 test('library reads remaining pages instead of searching first page only',async()=>{
@@ -60,7 +60,7 @@ test('legacy favorite migration keeps known P1 and unknown favorites',()=>{
 })
 test('expired pause requires restart and owner disposal stops the session',async()=>{
  globalThis.Audio=AudioMock;AudioMock.reject=false;let expired=false,stopped=false
- globalThis.fetch=async(url,options)=>{if(url.endsWith('/stop')){stopped=true;return new Response(null,{status:204})};if(expired)return new Response(JSON.stringify({error:{code:'SESSION_EXPIRED'}}),{status:410});return response(session('pause'))}
+ globalThis.fetch=async(url)=>{if(url.endsWith('/stop')){stopped=true;return new Response(null,{status:204})};if(expired)return new Response(JSON.stringify({error:{code:'SESSION_EXPIRED'}}),{status:410});return response(session('pause'))}
  const scope=effectScope();const p=scope.run(()=>useMusicPlayer());await p.play(track,[track]);await p.toggle();assert.equal(p.state.value,'paused');expired=true;await p.toggle();assert.equal(p.state.value,'error');assert.match(p.message.value,/重新播放/);scope.stop();assert.equal(stopped,true)
 })
 
