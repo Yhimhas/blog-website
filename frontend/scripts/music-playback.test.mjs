@@ -19,7 +19,7 @@ const response=data=>new Response(JSON.stringify({data,libraryVersion:'1'}),{hea
 
 test('a successful background library refresh leaves paused audio, volume and the original queue intact',async t=>{
  globalThis.Audio=AudioMock;AudioMock.reject=false;let version='1'
- t.mock.method(globalThis,'fetch',async(url,options)=>{if(url.endsWith('/stop'))return new Response(null,{status:204});if(url.endsWith('/playlists'))return Response.json({data:[{id:'bilibili:1',provider:'bilibili',title:'list',sourceUrl:'https://space.bilibili.com/1/favlist?fid=1',syncStatus:'ready'}],libraryVersion:version});if(url.includes('/tracks?'))return Response.json({data:[{id:track.id,provider:'bilibili',title:version==='1'?'old title':'new title',sourceUrl:track.url,availability:'unknown'}],pagination:{total:1},libraryVersion:version});return response(session('preserved'))})
+ t.mock.method(globalThis,'fetch',async(url,options)=>{if(url.endsWith('/stop'))return new Response(null,{status:204});if(url.endsWith('/playlists'))return Response.json({data:[{id:'bilibili:1',provider:'bilibili',title:'list',sourceUrl:'https://space.bilibili.com/1/favlist?fid=1',syncStatus:'ready'}],libraryVersion:version});if(url.includes('/tracks?'))return Response.json({data:[{id:track.id,provider:'bilibili',title:version==='1'?'old title':'new title',sourceUrl:track.url,availability:'unknown'}],pagination:{page:1,pageSize:50,total:1},libraryVersion:version});return response(session('preserved'))})
  const scope=effectScope();t.after(()=>scope.stop());const {lib,p}=scope.run(()=>({lib:useMusicLibrary(),p:useMusicPlayer()}));await lib.reload();p.setVolume(.21);await p.play({...track,title:'old title'},[track]);await p.toggle();const audio=AudioMock.instances.at(-1),instances=AudioMock.instances.length;version='2';await lib.reload(false)
  assert.equal(lib.playlists.value[0].tracks[0].title,'new title');assert.equal(p.state.value,'paused');assert.equal(p.track.value.title,'old title');assert.equal(p.queue.value[0].id,track.id);assert.equal(p.volume.value,.21);assert.equal(audio.src,'/api/v1/music/streams/preserved');assert.equal(AudioMock.instances.length,instances)
 })
@@ -46,8 +46,8 @@ test('autoplay rejection is visible; media error does not skip songs',async()=>{
 })
 test('library reads remaining pages instead of searching first page only',async()=>{
  let pages=0;const raw={id:track.id,title:'one',provider:'bilibili',sourceUrl:track.url,availability:'unknown'}
- globalThis.fetch=async url=>{if(url.endsWith('/playlists'))return response([{id:'p',provider:'bilibili',title:'p',sourceUrl:'https://space.bilibili.com/1/favlist?fid=1',syncStatus:'ready'}]);pages++;return new Response(JSON.stringify({data:[{...raw,id:`t${pages}`}],pagination:{total:2},libraryVersion:'1'}))}
- const data=await fetchMusicLibrary(new AbortController().signal);assert.equal(pages,2);assert.equal(data[0].tracks.length,2)
+ globalThis.fetch=async url=>{if(url.endsWith('/playlists'))return response([{id:'p',provider:'bilibili',title:'p',sourceUrl:'https://space.bilibili.com/1/favlist?fid=1',syncStatus:'ready'}]);pages++;return new Response(JSON.stringify({data:Array.from({length:pages===1?50:1},(_,i)=>({...raw,id:String(50*pages+i)})),pagination:{page:pages,pageSize:50,total:51},libraryVersion:'1'}))}
+ const data=await fetchMusicLibrary(new AbortController().signal);assert.equal(pages,2);assert.equal(data[0].tracks.length,51)
 })
 
 import { migrateFavoriteID, readFavoriteSnapshots, missingFavorite } from '../src/musicFavorites.ts'

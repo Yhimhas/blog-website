@@ -22,7 +22,7 @@ async function render(t, { status = 'pending', syncErrorCode = null, syncedAt = 
     if (failLibrary) return new Response(null, { status: 503 })
     if (url === '/api/v1/music/playlists') return Response.json({ data: playlists,libraryVersion:'1' })
     const tracks = url.includes(encodeURIComponent(target.id)) ? targetTracks : url.includes(encodeURIComponent(manual.id)) ? manualTracks : []
-    return Response.json({ data: tracks, pagination: { total: tracks.length },libraryVersion:'1' })
+    return Response.json({ data: tracks, pagination: { page:1, pageSize:50, total: tracks.length },libraryVersion:'1' })
   })
   const View = {
     ...MusicView,
@@ -36,7 +36,7 @@ async function render(t, { status = 'pending', syncErrorCode = null, syncedAt = 
       return state
     },
   }
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: View }, { path: '/blog', component: {} }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: View }, { path: '/blog', component: {} }, { path: '/music/history', component: {} }] })
   await router.push('/')
   const html = await renderToString(createSSRApp(View).use(router))
   const input = html.match(/<input\b[^>]*type="search"[^>]*>/)?.[0]
