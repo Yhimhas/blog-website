@@ -121,7 +121,7 @@ test('普通用户不能打开音乐管理', async ({ page }) => {
   await page.goto('/admin/music')
   await expect(page.getByText('当前账号没有文章管理权限。')).toBeVisible()
 })
-test('390px 音乐队列跨页保持暂停并按指定顺序切歌', async ({ page }) => {
+async function musicFixture(page: Page) {
   await fixture(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.addInitScript(() => {
@@ -161,7 +161,14 @@ test('390px 音乐队列跨页保持暂停并按指定顺序切歌', async ({ pa
             status: 'ready',
             streamUrl: '/api/v1/music/streams/' + sessionId,
             durationSeconds: 60,
-            seekMode: 'none',
+            seekMode: 'restart',
+            capability: {
+              mediaKind: 'full',
+              trackDurationSeconds: 60,
+              streamDurationSeconds: 60,
+              previewStartSeconds: null,
+              previewEndSeconds: null,
+            },
           },
         },
       })
@@ -198,6 +205,10 @@ test('390px 音乐队列跨页保持暂停并按指定顺序切歌', async ({ pa
     return route.fulfill({ status: 503, json: {} })
   })
   await page.goto('/music')
+  return () => sessions
+}
+test('390px 音乐队列跨页保持暂停并按指定顺序切歌', async ({ page }) => {
+  const sessions = await musicFixture(page)
   await page.getByRole('tab', { name: /音乐库/ }).click()
   await page.getByLabel('选择曲目：A').click()
   await page.locator('.music-player-controls').getByText('暂停').click()
@@ -207,12 +218,39 @@ test('390px 音乐队列跨页保持暂停并按指定顺序切歌', async ({ pa
   await noOverflow(page)
   await page.getByLabel('返回博客').click()
   await expect(page.locator('.mini-music').getByText('播放', { exact: true })).toBeVisible()
-  expect(sessions).toBe(1)
+  expect(sessions()).toBe(1)
   await page.locator('.mini-music').getByLabel('下一首').click()
   await expect(page.locator('.mini-music__title')).toContainText('C')
   await page.locator('.mini-music__title').click()
   await expect(page.locator('.music-player-title h2')).toHaveText('C')
-  expect(sessions).toBe(2)
+  expect(sessions()).toBe(2)
+})
+
+test('390px 键盘切换栏目，暂停定位后跨文章页保留音量和队列', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const sessions = await musicFixture(page)
+  await page.getByRole('tab', { name: /发现/ }).press('ArrowRight')
+  await expect(page.getByRole('tab', { name: /音乐库/, selected: true })).toBeFocused()
+  await page.getByLabel('选择曲目：A').click()
+  await page.locator('.music-player-controls').getByText('暂停').click()
+  await page.getByLabel('音量').fill('0.35')
+  await page.getByLabel('播放进度').fill('15')
+  await expect(page.locator('#music-playback-status')).toContainText('已定位')
+  await page.getByLabel('下一首播放：C').click()
+  await page.getByLabel('返回博客').click()
+  await page.getByRole('link', { name: post.title, exact: true }).click()
+  await expect(page).toHaveURL(/\/blog\/one$/)
+  const mini = page.locator('.mini-music')
+  await expect(mini.getByRole('button', { name: '播放', exact: true })).toBeVisible()
+  await expect(mini.getByLabel('播放进度')).toHaveValue('15')
+  await expect(mini.locator('.mini-music__title')).toContainText('A')
+  expect(sessions()).toBe(2)
+  await mini.locator('.mini-music__title').click()
+  await expect(page.getByLabel('音量')).toHaveValue('0.35')
+  await page.locator('.music-player-controls').getByLabel('下一首').click()
+  await expect(page.locator('.music-player-title h2')).toHaveText('C')
+  await expect(page.locator('.music-player-controls').getByText('暂停')).toBeVisible()
+  expect(sessions()).toBe(3)
 })
 
 test('来源轮询保留编辑内容，迟到的同步记录不会覆盖新选择', async ({ page }) => {
