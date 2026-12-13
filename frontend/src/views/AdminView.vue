@@ -27,7 +27,8 @@ const tags = ref<Term[]>([])
 const page = ref(1)
 const statusFilter = ref<AdminPost['status'] | ''>('')
 const total = ref(0)
-const { selected, editing, blank, form, snapshot, dirty, autoSaveEnabled, autoSaveMessage, autoSavePaused, autoSaving, autoSaveRevision, fill } = useArticleEditor(authenticated,busy,conflict,handleError)
+const articleEditor = useArticleEditor(authenticated, busy, conflict, handleError)
+const { selected, editing, blank, form, dirty, autoSaveEnabled, autoSaveMessage, autoSaving, fill } = articleEditor
 const { termKind, termPanel, termEditing, termId, termForm, termSnapshot, termDirty, termItems, termLabel, editTerm, openTermManager, cancelTerm } = useTermEditor(categories,tags,busy)
 const preview = computed(() => renderMarkdown(form.contentMarkdown))
 const statusNames = { draft: '草稿', published: '已发布', archived: '已归档' }

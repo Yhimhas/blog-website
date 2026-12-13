@@ -55,16 +55,16 @@ test('opt-in autosave preserves input typed during a request and never publishes
   if(url==='/api/v1/admin/seo')return Response.json({data:receipt});writes.push([url,options.method,JSON.parse(options.body)]);return new Promise(resolve=>complete=resolve)
  })
  const {state}=await renderScenario(t,async state=>{
-  state.fill(structuredClone(post));state.form.title='自动修订';await state.autoSaveRevision();assert.equal(writes.length,0,'default is off');state.autoSaveEnabled.value=true
-  const pending=state.autoSaveRevision();await new Promise(r=>setImmediate(r));assert.equal(state.autoSaving.value,true);assert.equal(state.busy.value,false,'editor remains available');state.form.title='请求期间继续写作';await state.save();assert.equal(writes.length,1)
-  complete(Response.json({data:{...post,version:3}}));await pending;assert.equal(state.form.title,'请求期间继续写作');assert.equal(state.selected.value.version,3);assert.equal(state.dirty.value,true);assert.equal(JSON.parse(state.snapshot.value).title,'自动修订')
+  state.fill(structuredClone(post));state.form.title='自动修订';await state.articleEditor.autoSaveRevision();assert.equal(writes.length,0,'default is off');state.autoSaveEnabled.value=true
+  const pending=state.articleEditor.autoSaveRevision();await new Promise(r=>setImmediate(r));assert.equal(state.autoSaving.value,true);assert.equal(state.busy.value,false,'editor remains available');state.form.title='请求期间继续写作';await state.save();assert.equal(writes.length,1)
+  complete(Response.json({data:{...post,version:3}}));await pending;assert.equal(state.form.title,'请求期间继续写作');assert.equal(state.selected.value.version,3);assert.equal(state.dirty.value,true);assert.equal(JSON.parse(state.articleEditor.snapshot.value).title,'自动修订')
  })
  assert.equal(writes[0][0],'/api/v1/admin/posts/post');assert.equal(writes[0][1],'PATCH');assert.equal(state.autoSaving.value,false)
 })
 test('autosave stops on conflict or expired login without clearing input',async t=>{
  for(const status of [409,401])await t.test(String(status),async t=>{
   let writes=0;t.mock.method(globalThis,'fetch',async(url)=>{if(url==='/api/v1/admin/seo')return Response.json({data:receipt});writes++;return failure(status,status===409?'CONFLICT':'UNAUTHORIZED')})
-  const {state}=await renderScenario(t,async state=>{state.fill(structuredClone(post));state.form.title='保留输入';state.autoSaveEnabled.value=true;await state.autoSaveRevision();await state.autoSaveRevision();assert.equal(writes,1);assert.equal(state.autoSavePaused.value,true);assert.equal(state.form.title,'保留输入');assert.equal(state.selected.value.version,2)})
+  const {state}=await renderScenario(t,async state=>{state.fill(structuredClone(post));state.form.title='保留输入';state.autoSaveEnabled.value=true;await state.articleEditor.autoSaveRevision();await state.articleEditor.autoSaveRevision();assert.equal(writes,1);assert.equal(state.articleEditor.autoSavePaused.value,true);assert.equal(state.form.title,'保留输入');assert.equal(state.selected.value.version,2)})
   assert.equal(status===409?state.conflict.value:!state.authenticated.value,true)
  })
 })
@@ -150,13 +150,13 @@ test('failed credentials, network errors and non-admin login preserve both edito
       const { html } = await renderScenario(t, async state => {
         editBoth(state)
         await state.save()
-        const original = [JSON.stringify(state.form), state.snapshot.value, JSON.stringify(state.termForm), state.termSnapshot.value]
+        const original = [JSON.stringify(state.form), state.articleEditor.snapshot.value, JSON.stringify(state.termForm), state.termSnapshot.value]
         state.password.value = 'test-only-password'
         await state.login()
         assert.equal(state.password.value, '')
         assert.equal(state.authenticated.value, false)
         assert.equal(state.busy.value, false)
-        assert.deepEqual([JSON.stringify(state.form), state.snapshot.value, JSON.stringify(state.termForm), state.termSnapshot.value], original)
+        assert.deepEqual([JSON.stringify(state.form), state.articleEditor.snapshot.value, JSON.stringify(state.termForm), state.termSnapshot.value], original)
         assertLeaveProtection(state)
       })
       assert.equal(adminReads, 1, 'non-admin/failed login must not load the workspace')
@@ -193,7 +193,7 @@ test('inline login refreshes CSRF and lists without replacing drafts, resetting 
   const { html } = await renderScenario(t, async state => {
     editBoth(state)
     await state.save()
-    const original = [JSON.stringify(state.form), state.snapshot.value, JSON.stringify(state.termForm), state.termSnapshot.value]
+    const original = [JSON.stringify(state.form), state.articleEditor.snapshot.value, JSON.stringify(state.termForm), state.termSnapshot.value]
     state.password.value = 'test-only-password'
     await state.login()
     assert.equal(state.authenticated.value, true)
@@ -201,7 +201,7 @@ test('inline login refreshes CSRF and lists without replacing drafts, resetting 
     assert.equal(writes.length, 1, 'login must not save or publish automatically')
     assert.equal(state.posts.value[0].version, 99, 'list actually refreshed')
     assert.equal(state.selected.value.version, 2, 'retain the edit base for optimistic concurrency')
-    assert.deepEqual([JSON.stringify(state.form), state.snapshot.value, JSON.stringify(state.termForm), state.termSnapshot.value], original)
+    assert.deepEqual([JSON.stringify(state.form), state.articleEditor.snapshot.value, JSON.stringify(state.termForm), state.termSnapshot.value], original)
     assert.equal(state.dirty.value, true)
     assert.equal(state.termDirty.value, true)
     assert.match(state.notice.value, /已重新登录.*手动保存/)
@@ -276,12 +276,12 @@ test('HTML 413 pauses autosave and preserves escaped Markdown', async t => {
     state.fill(post)
     state.form.contentMarkdown = '"\\'.repeat(100 * 1024)
     state.autoSaveEnabled.value = true
-    await state.autoSaveRevision()
-    await state.autoSaveRevision()
+    await state.articleEditor.autoSaveRevision()
+    await state.articleEditor.autoSaveRevision()
   })
   assert.equal(writes, 1)
   assert.match(state.error.value, /请求体过大/)
-  assert.equal(state.autoSavePaused.value, true)
+  assert.equal(state.articleEditor.autoSavePaused.value, true)
   assert.equal(state.form.contentMarkdown.length, 200 * 1024)
   assert.equal(state.dirty.value, true)
 })
