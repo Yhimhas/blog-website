@@ -31,6 +31,8 @@ export default [
   {
     files: [
       'src/playbackQueue.ts',
+      'src/useMusicPlayer.ts',
+      'src/musicPlaybackApi.ts',
       'src/useMediaSession.ts',
       'src/usePlaybackPreferences.ts',
       'src/use*Editor.ts',
