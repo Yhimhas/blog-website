@@ -4,6 +4,16 @@
 
 当前能力与剩余验收统一见 [项目当前状态](../docs/project-status.md)。
 
+## 提交前检查
+
+在本目录的 Git 工作副本里运行 `pnpm run lint`、`pnpm run format:check` 和 `pnpm run type-check`。[CI](../.github/workflows/ci.yml) 使用同名命令。检查覆盖 `src/`、`scripts/`、`e2e/` 下的 TS、Vue、JS、MJS，以及 Vite、Playwright、ESLint 三个根配置。
+
+- [ESLint](eslint.config.js) 对 TS 和 Vue 脚本启用 TypeScript 规则，Vue 模板仍由 Vue 解析器检查。JS 文件按浏览器或 Node.js 环境检查全局变量。
+- [格式检查](scripts/check-format.mjs) 从 Git 获取已跟踪文件和未被忽略的新文件，按目录和扩展名报告数量。为兼容 Windows，比较前在内存中将 CRLF 归一为 LF，不写回源码。
+- 新文件默认受检。旧文件按[暂缓清单](format-deferred.json)逐批迁移。用 `pnpm exec prettier --write 文件路径` 只排版当前批次，移除对应清单条目并复跑检查。不存在、重复或已符合规范的条目会导致检查失败。暂缓排版不影响 lint。
+
+行为验证范围和本地结果见[前端检查扩展记录](../docs/quality-validation-20261213.md#前端检查扩展)。
+
 ## 每日推荐 API
 
 音乐页请求同源 `GET /api/v1/music/recommendations/today`，使用后端返回的上海日期及曲目快照，不再调用本地抽选函数。音乐库从后端分页读取；本地歌单文件保留用于既有兼容逻辑。当前推荐可被搜索、选择和收藏。

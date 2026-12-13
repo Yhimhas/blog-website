@@ -52,3 +52,27 @@ WSL2 Ubuntu 26.04 使用交叉编译的 Linux Go 1.27.3 二进制、Node.js 22.2
 - Windows、Node.js 24.22.1、pnpm 11.25.0 下冻结锁安装、ESLint、增量 Prettier、vue-tsc、开发构建通过。内容 5、博客 42、音乐 81、SEO 8、实际 production 构建 1，合计 137 通过、0 失败、0 跳过。另有 Playwright Chromium 7 项与监控 3 项通过。浏览器使用固定响应与模拟音频，发布与归档的真实 HTTP 行为由 Linux 测试覆盖。
 - Windows Go 全量测试 234 项通过、0 失败、5 跳过。storage、seo、platform 和 music 子树 race 合计 226 项通过、0 失败、5 跳过。计数含子测试，不含无测试文件的包。跳过项是 3 个 Linux 专属用例与 2 个真实上游用例。Linux 另跑 SEO 包 9 项全部通过，未在本机跑 Linux race。`go vet ./...` 通过。
 - 按仓库约定保留 `frontend/dist/quality-1213-preview/`、`frontend/dist/seo-refresh-pnpm validation-{VLnO5I,zS7vjK,obmAit}/`、`frontend/dist/e2e-*/`、`../.validation-cache/quality-1213/` 及 Ubuntu 用户目录下的 `.cache/blog-quality-1213/`。其中含临时数据库、测试账号配置、构建、工具、日志、测试证书与备份，不应提交或外发。两套隔离库进程均已停止。安装 Playwright 自动回收的 Chromium 1228 与 Headless Shell 1228 已重新安装，另保留新测试所用的 1259 Headless Shell 和 FFmpeg 缓存。
+
+## 前端检查扩展
+
+基线为 `4845d12`。原三个目录共 79 个文件，其中 10 个启用额外 TypeScript 规则，11 个受 Prettier 约束。加上根配置，原 lint 实际检查 79 个，格式检查 13 个。现新增一个格式检查脚本，三个根配置都纳入命令。以下为 `120e022` 的本地结果，数字表示文件数。
+
+| 范围 | ESLint 实际检查 | Prettier 强制检查 | 暂缓排版 |
+| --- | ---: | ---: | ---: |
+| src TS | 33 | 18 | 15 |
+| src Vue | 26 | 2 | 24 |
+| scripts TS | 1 | 0 | 1 |
+| scripts MJS | 19 | 3 | 16 |
+| e2e TS | 1 | 1 | 0 |
+| 根配置 TS / JS | 3 | 3 | 0 |
+| 合计 | 83 | 27 | 56 |
+
+### 变更与复核
+
+- 播放器排版、移除未使用的类型绑定和扩大检查范围分别见 `5105f78`、`d80fa63`、`08b2d13`。保留 `PlaybackMode` 类型转出、请求串行化和迟到会话释放逻辑。`98e304e` 补充 390 px 常规动效下的键盘切换、暂停定位、进入文章再返回、音量和指定下一首验证。原减少动效场景继续运行。
+- `1d0a0e3` 保留完整编辑器对象供 SSR 测试访问自动保存状态。`15f2137`、`4912a2a`、`23fd14d` 分别处理锚点异常、标签焦点和测试变量。`4141e43` 扩大 ESLint 范围。逐文件核对 37 个 TS 和 26 个 Vue 文件的 TypeScript 未使用变量规则为 error，基础同名规则关闭。其余 20 个 JS 和 MJS 文件启用基础未定义和未使用变量检查。
+- `d063983`、`90767a3`、`2e30101`、`340bd33`、`999ed74` 分开排版播放测试、进度条、曲库推荐、管理 API 和 Vite 配置。`120e022` 启用[默认检查与精确暂缓清单](../frontend/README.md#提交前检查)。隔离 Git 样例中，已暂存 TS 的未使用变量与未暂存 Vue 的排版差异分别触发两个命令退出 1，并报告具体路径。修正后均退出 0。
+
+Windows、Node.js 24.22.1、pnpm 11.25.0 下，冻结锁安装、lint、格式、类型检查和开发构建通过。内容 5、音乐 81、博客 42、SEO 8、生产构建验证 1、监控 3、Playwright Chromium 8，合计 148 项通过。浏览器使用固定接口响应与模拟音频。未重跑后端或远端 GitHub Actions，未部署。
+
+新增本地留存均位于 `frontend/dist/`，包括 `quality-scope-2c1554d2/` 隔离样例、`quality-frontend-1213/` 构建、`seo-refresh-pnpm validation-CfiaAq/` 和 `e2e-{1797170909554,1797171238099}/`。这些目录未提交。
