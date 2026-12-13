@@ -25,7 +25,7 @@ RUN pnpm install --frozen-lockfile \
 
 COPY runtime/bin/ /opt/blog/bin/
 COPY tooling/yt-dlp /usr/local/bin/yt-dlp
-COPY deploy/start-seo-refresh.mjs /opt/blog/start-seo-refresh.mjs
+COPY deploy/start-seo-refresh.mjs deploy/operations.mjs /opt/blog/
 RUN chmod 0755 /opt/blog/bin/* /usr/local/bin/yt-dlp \
     && ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libmp3lame \
     && yt-dlp --version

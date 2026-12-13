@@ -29,6 +29,12 @@ defineEmits<{ refresh: [] }>()
         <strong>正在检查静态页面状态…</strong>
         <p>文章操作与静态页面更新分别确认。</p>
       </template>
+      <template v-if="state.data?.operations">
+        <p>构建 {{ state.data.operations.currentBuild || '未知' }} → {{ state.data.operations.expectedBuild || '未知' }} · 内容 {{ state.data.operations.currentRevision || '未知' }} / {{ state.data.revision }}</p>
+        <p>Worker {{ state.data.operations.phase }} · 连续失败 {{ state.data.operations.failures }} · 等待锁 {{ state.data.operations.busy }} · 快照过期 {{ state.data.operations.stale }}</p>
+        <p v-if="state.data.operations.pendingSince">首次积压 {{ new Date(state.data.operations.pendingSince).toLocaleString('zh-CN') }}</p>
+        <p v-if="state.data.operations.alerts.length" role="alert">运行告警 {{ state.data.operations.alerts.join('、') }}</p>
+      </template>
       <p v-if="state.data?.publishedAt">最近完成更新：<time :datetime="state.data.publishedAt">{{ new Date(state.data.publishedAt).toLocaleString('zh-CN') }}</time></p>
     </div>
     <button type="button" :disabled="loading" @click="$emit('refresh')">{{ loading ? '正在检查…' : '刷新静态状态' }}</button>
@@ -40,7 +46,7 @@ defineEmits<{ refresh: [] }>()
 .seo-publication > div { flex: 1; min-width: min(100%, 260px); }
 .seo-publication[data-status=pending], .seo-publication[data-status=unknown] { border-left-color: #b17b25; }
 .seo-publication[data-status=failed] { border-left-color: #b13b3b; }
-.seo-publication p { margin: 8px 0 0; line-height: 1.6; }
+.seo-publication p { overflow-wrap: anywhere; margin: 8px 0 0; line-height: 1.6; }
 .seo-publication button { border: 1px solid #53594b; background: #d4ef37; color: #171a13; padding: 10px 16px; cursor: pointer; }
 .seo-publication button:disabled { opacity: .5; cursor: not-allowed; }
 </style>

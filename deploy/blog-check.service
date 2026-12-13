@@ -1,0 +1,9 @@
+[Unit]
+Description=Blog HTTPS, publication, backup and disk checks
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/blog-web/production/private/check.env
+ExecStart=/usr/bin/node ${BLOG_CHECK_SCRIPT}
+UMask=0077
+NoNewPrivileges=true

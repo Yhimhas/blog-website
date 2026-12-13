@@ -17,6 +17,10 @@ services:
     security_opt: [no-new-privileges:true]
     env_file:
       - ${BLOG_API_ENV:?Set BLOG_API_ENV to the private API environment file}
+    environment:
+      SEO_OPERATIONS_DIR: /operations
+    volumes:
+      - ${BLOG_SITE_DIR:?Set BLOG_SITE_DIR}/operations:/operations:ro
     tmpfs:
       - /tmp:size=64m,mode=1777
     healthcheck:

@@ -17,6 +17,10 @@ export interface AdminPost extends PostInput {
 }
 export interface Page<T> { data: T[]; pagination: { page: number; pageSize: number; total: number } }
 export interface SeoPublication {
+  operations?: {
+    expectedBuild: string; currentBuild: string; currentRevision: string; phase: string
+    heartbeat: number; pendingSince: number; failures: number; busy: number; stale: number; alerts: string[]
+  }
   sourceId: string; revision: string; appliedRevision: string
   lastAttemptAt: string | null; publishedAt: string | null; lastError: string
 }
@@ -33,6 +37,10 @@ function validSeoPublication(value: unknown): value is SeoPublication {
   if (!value || typeof value !== 'object') return false
   const data = value as Partial<SeoPublication>
   const timestamp = (value: unknown) => value === null || typeof value === 'string' && Number.isFinite(Date.parse(value))
+  const ops = data.operations
+  if (ops !== undefined && (!ops || typeof ops.expectedBuild !== 'string' || typeof ops.currentBuild !== 'string' ||
+    typeof ops.currentRevision !== 'string' || !Number.isFinite(ops.pendingSince) || !Array.isArray(ops.alerts) ||
+    !ops.alerts.every(code => typeof code === 'string'))) return false
   return typeof data.sourceId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(data.sourceId) &&
     typeof data.revision === 'string' && /^[1-9][0-9]{0,18}$/.test(data.revision) &&
     typeof data.appliedRevision === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(data.appliedRevision) &&

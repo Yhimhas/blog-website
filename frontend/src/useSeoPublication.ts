@@ -38,7 +38,10 @@ export function useSeoPublication(options: {
     try {
       const data = await (options.request ?? blogApi.seoPublication)(active.signal)
       if (current !== generation || !running) return
-      state.value = { status: data.lastError ? 'failed' : data.revision === data.appliedRevision ? 'current' : 'pending', data }
+      const ops = data.operations
+      const pending = ops && (!ops.expectedBuild || ops.currentBuild !== ops.expectedBuild || ops.currentRevision !== data.revision || ops.pendingSince)
+      const status = data.lastError || ops?.failures ? 'failed' : pending || data.revision !== data.appliedRevision ? 'pending' : 'current'
+      state.value = { status, data }
     } catch (error) {
       if (current !== generation || !running) return
       // A failed status request never means that the article mutation failed,

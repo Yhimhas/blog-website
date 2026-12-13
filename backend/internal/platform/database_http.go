@@ -21,6 +21,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -182,7 +183,10 @@ func NewDatabaseHandler(db *gorm.DB, cfg Config, logger *slog.Logger, m *music.S
 	admin.GET("/seo", func(c *gin.Context) {
 		p, err := seo.Read(c.Request.Context(), db)
 		if !handleError(c, err, "NOT_FOUND") {
-			data(c, 200, p)
+			data(c, 200, struct {
+				seo.Publication
+				Operations *seo.Operations `json:"operations,omitempty"`
+			}{p, seo.ReadOperations(os.Getenv("SEO_OPERATIONS_DIR"), time.Now())})
 		}
 	})
 	for _, table := range []string{"categories", "tags"} {

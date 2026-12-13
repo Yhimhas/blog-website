@@ -43,6 +43,9 @@ func (w Worker) Run(ctx context.Context) error {
 			return err
 		}
 		revision := strconv.FormatInt(p.Revision, 10)
+		if w.Logger != nil {
+			w.Logger.Info("SEO poll", "revision", revision, "sourceId", p.SourceID)
+		}
 		// Trust only a symlink to a retained release in our configured store.
 		// Recover a crash after rename but before the database commit. Also
 		// rebuild if someone changed current despite an up-to-date DB receipt.
@@ -66,7 +69,7 @@ func (w Worker) Run(ctx context.Context) error {
 			// Keep error receipts useful but bounded and free of SQL/build logs.
 			message := "build or activation failed; inspect SEO worker logs"
 			if errors.Is(err, ErrStale) {
-				message = ErrStale.Error()
+				message = "" // Superseded content is pending, not a failed build.
 			}
 			receiptCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
@@ -93,6 +96,9 @@ func (w Worker) buildAndActivate(ctx context.Context, db *gorm.DB, revision, sou
 		w.Logger.Info("SEO build started", "revision", revision, "release", release)
 	}
 	if err := w.Build(ctx, release); err != nil {
+		if latest, readErr := Read(ctx, db); readErr == nil && (latest.SourceID != sourceID || strconv.FormatInt(latest.Revision, 10) != revision) {
+			return ErrStale
+		}
 		return fmt.Errorf("SEO build failed (retained %s): %w", release, err)
 	}
 	m, err := ReadManifest(release, w.Origin)

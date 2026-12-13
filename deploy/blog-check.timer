@@ -1,0 +1,9 @@
+[Unit]
+Description=Independent blog health checks
+
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=1min
+
+[Install]
+WantedBy=timers.target

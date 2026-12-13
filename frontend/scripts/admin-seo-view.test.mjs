@@ -60,7 +60,7 @@ test('actual administrator publish/archive notices survive a failed status read 
           await state.staticPages.refresh()
           return state
         } }
-        const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/admin', component: View }, { path: '/blog', component: {} }, { path: '/blog/:slug', component: {} }, { path: '/admin/local', component: {} }] })
+        const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/admin', component: View }, { path: '/blog', component: {} }, { path: '/blog/:slug', component: {} }, { path: '/admin/local', component: {} }, { path: '/admin/music', component: {} }] })
         await router.push('/admin')
         try {
           const html = await renderToString(createSSRApp({ render: () => h(RouterView) }).use(router))

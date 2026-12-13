@@ -5196,6 +5196,56 @@
             "pattern": "^[1-9][0-9]*$",
             "description": "事务内递增的公开内容版本，字符串避免 JS 整数精度损失。"
           },
+          "operations": {
+            "type": "object",
+            "properties": {
+              "expectedBuild": {
+                "type": "string"
+              },
+              "currentBuild": {
+                "type": "string"
+              },
+              "currentRevision": {
+                "type": "string"
+              },
+              "phase": {
+                "type": "string"
+              },
+              "result": {
+                "type": "string"
+              },
+              "heartbeat": {
+                "type": "integer"
+              },
+              "startedAt": {
+                "type": "integer"
+              },
+              "finishedAt": {
+                "type": "integer"
+              },
+              "pendingSince": {
+                "type": "integer"
+              },
+              "timeoutMs": {
+                "type": "integer"
+              },
+              "failures": {
+                "type": "integer"
+              },
+              "busy": {
+                "type": "integer"
+              },
+              "stale": {
+                "type": "integer"
+              },
+              "alerts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "appliedRevision": {
             "type": "string",
             "pattern": "^(0|[1-9][0-9]*)$",
