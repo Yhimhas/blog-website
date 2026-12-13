@@ -168,9 +168,8 @@ function moveTab(event: KeyboardEvent) {
             tabs.length) %
           tabs.length;
   switchTab(tabs[next]!.id);
-  (event.currentTarget as HTMLElement)
-    .querySelectorAll<HTMLButtonElement>('[role="tab"]')
-    [next]?.focus();
+  const buttons = (event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('[role="tab"]');
+  buttons[next]?.focus();
 }
 function choose(id: string) {
   selectedPlaylistId.value = '';
