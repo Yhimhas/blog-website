@@ -11,7 +11,7 @@ import {
 import type { MusicTrack } from './musicLibraryApi.ts'
 import { usePlaybackPreferences } from './usePlaybackPreferences.ts'
 import { useMediaSession } from './useMediaSession.ts'
-import { enqueueNext, pickTrack, removeQueued, type PlaybackMode, type QueueCursor } from './playbackQueue.ts'
+import { enqueueNext, pickTrack, removeQueued, type QueueCursor } from './playbackQueue.ts'
 export type { PlaybackMode } from './playbackQueue.ts'
 const playerKey: InjectionKey<ReturnType<typeof createMusicPlayer>> = Symbol('music-player')
 export function provideMusicPlayer() {
