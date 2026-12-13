@@ -20,10 +20,17 @@ cp "$RELEASE_TEST_BIN/seo-refresh" "$work/bin/"
 cp "$deploy"/{start-seo-refresh,operations}.mjs "$work/"
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work/site.key" -out "$work/site.crt" \
   -days 1 -subj '/CN=localhost' -addext 'subjectAltName=IP:127.0.0.1' 2>"$work/tls.log"
-sed -e "s|/site/|$work/site/|g;s|root /site;|root $work/site;|" -e "s|/tls/|$work/|g" -e "s|/tmp/|$work/tmp/|g" \
+# Resolve paths under nginx -p and the config directory. Substituting $work
+# directly would rewrite its own /tmp/ prefix in a later sed expression.
+sed -e 's|root /site|root site|g;s| /tls/| |g;s| /tmp/| tmp/|g' \
   -e "s|/etc/nginx/mime.types|${TEST_MIME_TYPES:-/etc/nginx/mime.types}|" \
   -e 's/__BIND_IP__/127.0.0.1/g;s/:8081/:18081/g;s/:8082/:18082/g;s/:8088/:18088/g;s/:8443/:18443/g;s/worker_processes auto/worker_processes 1/' \
   "$deploy/nginx.production.conf.template" > "$work/nginx.conf"
+# Like the proxy below, give /dev/stdout and /dev/stderr user-owned files.
+nginx -t -p "$work" -c "$work/nginx.conf" -e stderr > "$work/nginx-check.log" 2>&1 || {
+  cat "$work/nginx-check.log" >&2
+  exit 1
+}
 "$RELEASE_TEST_BIN/manage" migrate
 ADMIN_USERNAME=quality ADMIN_PASSWORD=quality-test-only "$RELEASE_TEST_BIN/manage" create-admin
 "$RELEASE_TEST_BIN/api" > "$work/api.log" 2>&1 &
@@ -31,11 +38,30 @@ api=$!
 trap 'for pid in ${scheduler:-} ${proxy:-} "$api"; do kill "$pid" 2>/dev/null || true; done; wait || true' EXIT
 nginx -p "$work" -c "$work/nginx.conf" -g 'daemon off;' -e stderr > "$work/nginx.log" 2>&1 &
 proxy=$!
-for i in {1..30}; do
-  if curl --silent --fail --cacert "$work/site.crt" "$VITE_SITE_URL/api/v1/ready"; then break; fi
-  sleep 0.5
-done
-kill -0 "$api" "$proxy"
+wait_for_https() {
+  local i
+  for i in {1..30}; do
+    if ! kill -0 "$api" 2>/dev/null; then
+      echo "API exited before readiness. See $work/api.log" >&2
+      return 1
+    fi
+    if ! kill -0 "$proxy" 2>/dev/null; then
+      echo "Nginx exited before readiness" >&2
+      tail -n 20 "$work/nginx.log" >&2
+      return 1
+    fi
+    if curl --silent --show-error --fail --max-time 2 --cacert "$work/site.crt" \
+      "$VITE_SITE_URL/api/v1/ready" 2>"$work/ready.log"; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "HTTPS readiness failed after 30 attempts" >&2
+  cat "$work/ready.log" >&2
+  tail -n 20 "$work/nginx.log" >&2
+  return 1
+}
+wait_for_https
 node "$work/start-seo-refresh.mjs" > "$work/worker.log" 2>&1 &
 scheduler=$!
 for i in {1..120}; do
