@@ -137,19 +137,45 @@ func (r Repository) ListPublic(ctx context.Context, f Filter) ([]Summary, int64,
 			return nil
 		}
 		var records []Record
-		if err := q.Order("published_at DESC,id DESC").Offset((f.Page - 1) * f.PageSize).Limit(f.PageSize).Find(&records).Error; err != nil {
+		if err := q.Select("id,slug,title,summary,category_id,published_at,updated_at").Order("published_at DESC,id DESC").Offset((f.Page - 1) * f.PageSize).Limit(f.PageSize).Find(&records).Error; err != nil {
 			return err
 		}
-		repo := Repository{tx}
+		ids := make([]string, 0, len(records))
 		for _, p := range records {
-			v, err := repo.Public(ctx, p)
-			if err != nil {
-				return err
+			ids = append(ids, p.ID)
+		}
+		// Load only this page's taxonomy within the same read snapshot.
+		var categories []Term
+		if err := tx.Table("categories").Where("id IN (SELECT category_id FROM posts WHERE id IN ?)", ids).Find(&categories).Error; err != nil {
+			return err
+		}
+		byCategory := map[string]*Term{}
+		for i, c := range categories {
+			byCategory[c.ID] = &categories[i]
+		}
+		var rows []struct {
+			PostID string
+			Term
+		}
+		if err := tx.Table("post_tags pt").Select("pt.post_id,t.id,t.name,t.slug").Joins("JOIN tags t ON t.id=pt.tag_id").Where("pt.post_id IN ?", ids).Order("t.name,t.id").Scan(&rows).Error; err != nil {
+			return err
+		}
+		tags := map[string][]Term{}
+		for _, row := range rows {
+			tags[row.PostID] = append(tags[row.PostID], row.Term)
+		}
+		for _, p := range records {
+			v := Summary{ID: p.ID, Slug: p.Slug, Title: p.Title, Summary: p.Summary, UpdatedAt: p.UpdatedAt.UTC(), PublishedAt: p.PublishedAt.UTC(), Tags: tags[p.ID]}
+			if p.CategoryID != nil {
+				v.Category = byCategory[*p.CategoryID]
+			}
+			if v.Tags == nil {
+				v.Tags = []Term{}
 			}
 			out = append(out, v)
 		}
 		return nil
-	})
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	return out, total, err
 }
 func (r Repository) Get(ctx context.Context, id string) (Record, error) {
@@ -168,27 +194,52 @@ func (r Repository) Get(ctx context.Context, id string) (Record, error) {
 func (r Repository) ListAdmin(ctx context.Context, page, size int, status string) ([]Record, int64, error) {
 	out := []Record{}
 	var total int64
-	q := r.DB.WithContext(ctx).Model(&Record{})
-	if status != "" {
-		q = q.Where("status=?", status)
-	}
-	if err := q.Count(&total).Error; err != nil {
-		return nil, 0, err
-	}
-	if total == 0 || int64(page-1) > (total-1)/int64(size) {
-		return out, total, nil
-	}
-	if err := q.Order("updated_at DESC,id DESC").Limit(size).Offset((page - 1) * size).Find(&out).Error; err != nil {
-		return nil, 0, err
-	}
-	for i := range out {
-		p, err := r.Get(ctx, out[i].ID)
-		if err != nil {
-			return nil, 0, err
+	err := r.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		q := tx.Model(&Record{})
+		if status != "" {
+			q = q.Where("status=?", status)
 		}
-		out[i] = p
-	}
-	return out, total, nil
+		if err := q.Count(&total).Error; err != nil {
+			return err
+		}
+		if total == 0 || int64(page-1) > (total-1)/int64(size) {
+			return nil
+		}
+		if err := q.Order("updated_at DESC,id DESC").Limit(size).Offset((page - 1) * size).Find(&out).Error; err != nil {
+			return err
+		}
+		ids := make([]string, 0, len(out))
+		byID := map[string]*Record{}
+		for i, p := range out {
+			ids = append(ids, p.ID)
+			byID[p.ID] = &out[i]
+			out[i].TagIDs = []string{}
+		}
+		var revisions []Revision
+		if err := tx.Where("post_id IN ?", ids).Find(&revisions).Error; err != nil {
+			return err
+		}
+		for i, r := range revisions {
+			revisions[i].TagIDs = []string{}
+			byID[r.PostID].Revision = &revisions[i]
+		}
+		for _, table := range []string{"post_tags", "post_revision_tags"} {
+			var rows []struct{ PostID, TagID string }
+			if err := tx.Table(table).Where("post_id IN ?", ids).Order("tag_id").Scan(&rows).Error; err != nil {
+				return err
+			}
+			for _, row := range rows {
+				p := byID[row.PostID]
+				if table == "post_tags" {
+					p.TagIDs = append(p.TagIDs, row.TagID)
+				} else {
+					p.Revision.TagIDs = append(p.Revision.TagIDs, row.TagID)
+				}
+			}
+		}
+		return nil
+	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	return out, total, err
 }
 func setTags(tx *gorm.DB, p Record) error {
 	seen := map[string]bool{}
