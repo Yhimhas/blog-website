@@ -2,7 +2,17 @@
 
 > 本文主要保留历史接入与验收记录；当前包管理和构建方式见 [包管理约定](../docs/package-manager.md)及 [SEO 构建说明](../docs/seo-and-sharing.md)。历史测试命令不作为当前操作指引。
 
-更新日期：2026-09-16。本文描述当前 0.1.1 接入状态。
+## 2026-12-13 当前接入 · FIELD UI 0.2.1
+
+- `@field-lab/vue` 使用 `vendor/field-lab-vue-0.2.1.tgz`，SHA-256 为 `4ac6ec62c27d17355a455f1ea03d47b2881b5bd6ac03247c8614e530507de1f6`。项目使用 Vue 3.5.42 和 GSAP 3.15.0，样式从 `src/assets/main.css` 导入。
+- `src/App.vue` 保留 RouterLink 和 RailNav 的交互。FieldProvider 基础时长为 580ms，定位色为 `#d4ef37`。页面动态开关和路由过渡跟随 Provider 的实际动态状态。
+- 博客和本地草稿页使用 `f-input-shell` 和单行 TechTabs。博客分类与 URL 同步，重试和翻页使用 TechButton。本地草稿通过 FieldDialog 预览。关于页保留 MotionReveal 分组入场和 1400 点 OrbitField。音乐页沿用人物留白布局，使用双平台曲库、推荐历史和跨页共享播放器。
+- 在前端目录运行 `pnpm run type-check`、`pnpm run check:content`、`pnpm run build --mode development --outDir dist/pnpm-preview-001`，以及 `pnpm run test:blog`、`pnpm run test:content` 和 `pnpm run test:music`。
+- 前端分支合并前在 Chromium 检查 1440、1024、820、768、390、320px 布局，并验证焦点、键盘切换、弹层关闭和减少动态。接口使用模拟响应，未实测线上服务、真实触屏、Safari、Firefox 或 SSR hydration。
+
+## 2026-09-16 起的历史记录
+
+以下按当时的接入状态保留，旧版本号和构建信息仅供追溯。
 
 ## 运行与构建
 
