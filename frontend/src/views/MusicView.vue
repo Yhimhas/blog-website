@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import MusicIcon from "../components/MusicIcon.vue";
+import PortraitMusic, { type Scene } from '../components/portrait-music/PortraitMusic.vue';
 import MusicSidebar from '../components/MusicSidebar.vue';
 import MusicLibraryPanel from '../components/MusicLibraryPanel.vue';
 import PlayerPanel from '../components/PlayerPanel.vue';
@@ -17,41 +18,36 @@ import { fetchTodayRecommendations } from "../musicApi";
 import { useMusicRecommendations } from "../useMusicRecommendations";
 import "../assets/music-atlus.css";
 
-type Scene = "discover" | "library" | "favorites";
-const tabs = [
+const paused = inject('siteMotionPaused', ref(false));
+const tabs: Scene[] = [
   {
-    id: "discover" as const,
-    label: "发现",
-    en: "DISCOVER",
+    id: 'discover', label: '发现', en: 'DISCOVER',
+    url: '/music-golden-rain.webp', mobile: '/music-golden-rain-mobile.webp',
+    name: '金色雨幕', focalPoint: '68% 42%', accent: '#69fff1', theme: '#123cdf',
   },
   {
-    id: "library" as const,
-    label: "音乐库",
-    en: "COLLECTION",
+    id: 'library', label: '音乐库', en: 'COLLECTION',
+    url: '/music-blue-rain.webp', mobile: '/music-blue-rain-mobile.webp',
+    name: '蓝调雨夜', focalPoint: '68% 42%', accent: '#90ddff', theme: '#185da7',
   },
   {
-    id: "favorites" as const,
-    label: "我的收藏",
-    en: "FAVORITES",
+    id: 'favorites', label: '我的收藏', en: 'FAVORITES',
+    url: '/music-pink-rain.webp', mobile: '/music-pink-rain-mobile.webp',
+    name: '绯色心动', focalPoint: '50% 42%', desktopFocalPoint: '30% 42%',
+    accent: '#ff9ec9', theme: '#ae185f',
   },
 ];
-const backgrounds = [
-  { name: "Aegis", url: "/music-golden-rain.webp", mobile: "/music-golden-rain-mobile.webp", focalPoint: "68% 42%" },
-  { name: "Yukari", url: "/music-blue-rain.webp", mobile: "/music-blue-rain-mobile.webp", focalPoint: "68% 42%" },
-  { name: "Makoto", url: "/music-pink-rain.webp", mobile: "/music-pink-rain-mobile.webp", focalPoint: "50% 42%" },
-];
-const backgroundChoices = ref<Record<Scene, number>>({
+const backgroundChoices = ref<Record<Scene['id'], number>>({
   discover: 0,
   library: 1,
   favorites: 2,
 });
-const activeTab = ref<Scene>("discover");
+const activeTab = ref<Scene['id']>("discover");
 const scene = computed(() => tabs.find((tab) => tab.id === activeTab.value)!);
 const backgroundIndex = computed(
   () => backgroundChoices.value[activeTab.value],
 );
-const background = computed(() => backgrounds[backgroundIndex.value]!);
-const motionOff = ref(false);
+const background = computed(() => tabs[backgroundIndex.value]!);
 const direction = ref(1);
 const query = ref("");
 const platform = ref<"all" | "netease" | "bilibili">("all");
@@ -137,7 +133,8 @@ const panelEnglish = computed(() =>
       ? "DAILY MIX"
       : scene.value.en,
 );
-function switchTab(id: Scene) {
+function switchTab(id: Scene['id']) {
+  if (activeTab.value === id) return;
   direction.value =
     tabs.findIndex((tab) => tab.id === id) >=
     tabs.findIndex((tab) => tab.id === activeTab.value)
@@ -210,7 +207,7 @@ function saveFavorites() {
 }
 function cycleBackground() {
   backgroundChoices.value[activeTab.value] =
-    (backgroundIndex.value + 1) % backgrounds.length;
+    (backgroundIndex.value + 1) % tabs.length;
   try {
     localStorage.setItem(
       "yhimhas:music-backgrounds:v1",
@@ -256,7 +253,7 @@ onMounted(() => {
           typeof value === "number" &&
           Number.isInteger(value) &&
           value >= 0 &&
-          value < backgrounds.length
+          value < tabs.length
         )
           backgroundChoices.value[tab.id] = value;
       }
@@ -274,50 +271,76 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section
-    :class="[
-      'music-room',
-      `music-room--${activeTab}`,
-      { 'music-motion-off': motionOff },
-    ]"
-    :style="{ '--travel': `${direction * 35}px` }"
-    aria-label="音乐空间"
-  >
-    <div class="music-backdrops" aria-hidden="true">
-      <picture :key="background.url"><source media="(max-width: 700px)" :srcset="background.mobile"><img :src="background.url" alt="" :style="{objectPosition:background.focalPoint}" class="is-visible" decoding="async" /></picture>
-    </div>
-    <div class="music-screenprint" aria-hidden="true">
-      <span>SOUND<br />OF MY<br />DAYS.</span>
-    </div>
-    <header class="music-masthead">
-      <RouterLink to="/blog" class="music-exit" aria-label="返回博客"
-        ><MusicIcon name="back" /><span>返回博客</span></RouterLink
-      >
-      <RouterLink to="/" class="music-wordmark" aria-label="返回首页"
-        >YHIMHAS<span> / MUSIC ROOM</span></RouterLink
-      >
-      <span class="music-edition">PERSONAL SELECTION — VOL. 01</span>
-      <button
-        class="music-motion"
-        :aria-pressed="motionOff"
-        @click="motionOff = !motionOff"
-      >
-        {{ motionOff ? "动态已暂停" : "动态开启" }}
-        <span aria-hidden="true">{{ motionOff ? "○" : "✳" }}</span>
-      </button>
-    </header>
+  <PortraitMusic v-model:paused="paused" :scene="scene" :background="background">
+    <template #back>
+      <RouterLink to="/blog" class="music-exit" aria-label="返回博客">
+        <MusicIcon name="back" /><span>返回博客</span>
+      </RouterLink>
+      <RouterLink to="/" class="music-wordmark" aria-label="返回首页">
+        <strong>YHIMHAS<small>MUSIC ROOM</small></strong>
+      </RouterLink>
+    </template>
 
-    <div class="music-stage">
-      <MusicSidebar :tabs="tabs" :active-tab="activeTab" :background-name="background.name" @switch-tab="switchTab($event as Scene)" @move-tab="moveTab" @cycle-background="cycleBackground" />
+    <template #default="{ uid, reduced }">
+      <MusicSidebar
+        :uid="uid"
+        :tabs="tabs"
+        :active-tab="activeTab"
+        :background-name="background.name"
+        @switch-tab="switchTab"
+        @move-tab="moveTab"
+        @cycle-background="cycleBackground"
+      />
+      <MusicLibraryPanel
+        :uid="uid"
+        :reduced="reduced"
+        :direction="direction"
+        :sources="platformPlaylists"
+        v-model:query="query"
+        v-model:platform="platform"
+        :active-tab="activeTab"
+        :panel-english="panelEnglish"
+        :panel-title="panelTitle"
+        :showing-daily="showingDaily"
+        :recommendation-date="recommendationDate"
+        :recommendation-loading="recommendationLoading"
+        :recommendation-waiting="recommendationWaiting"
+        :recommendation-error="recommendationError"
+        :local-fallback="localFallback"
+        :platforms="platforms"
+        :platform-index="platformIndex"
+        :favorite-count="favoriteCount"
+        :unique-count="localTracks.length"
+        :library-status="libraryStatus"
+        :library-error="libraryError"
+        :visible-tracks="visibleTracks"
+        :playlist-sync-notices="playlistSyncNotices"
+        :selected-id="selectedPlaylistId ? '' : player.track.value?.id || selectedId"
+        :favorites="favorites"
+        :library-updated="libraryUpdated"
+        :refresh-error="refreshError"
+        :refreshing="refreshing"
+        @choose="choose"
+        @favorite="favorite"
+        @open="openPlaylist"
+        @reload="loadLibrary()"
+        @recommendations="loadRecommendations"
+        @switch-tab="switchTab"
+      />
+    </template>
 
-      <MusicLibraryPanel :sources="platformPlaylists" v-model:query="query" v-model:platform="platform" :active-tab="activeTab" :panel-english="panelEnglish" :panel-title="panelTitle" :showing-daily="showingDaily" :recommendation-date="recommendationDate" :recommendation-loading="recommendationLoading" :recommendation-waiting="recommendationWaiting" :recommendation-error="recommendationError" :local-fallback="localFallback" :platforms="platforms" :platform-index="platformIndex" :favorite-count="favoriteCount" :unique-count="uniqueTracks.length" :library-status="libraryStatus" :library-error="libraryError" :visible-tracks="visibleTracks" :playlist-sync-notices="playlistSyncNotices" :selected-id="selectedId" :favorites="favorites" :library-updated="libraryUpdated" :refresh-error="refreshError" :refreshing="refreshing" @choose="choose" @favorite="favorite" @open="openPlaylist" @reload="loadLibrary()" @recommendations="loadRecommendations" @switch-tab="switchTab" />
-    </div>
-
-    <PlayerPanel :current-track="currentTrack" :current-playlist="currentPlaylist" :official-url="officialUrl" :current-platform="currentPlatform" :platform-name="platformName" :favorites="favorites" @choose="choose" @favorite="favorite" />
-    <p v-if="notice" class="music-notice" role="status">{{ notice }}</p>
-    <footer class="music-colophon">
-      <span>YHIMHAS / A MOMENT TO LISTEN</span><span>{{ day }} · SHANGHAI</span
-      ><span>MAKE EVERY DAY A GOOD TRACK. ↗</span>
-    </footer>
-  </section>
+    <template #player>
+      <PlayerPanel
+        :current-track="currentTrack"
+        :current-playlist="currentPlaylist"
+        :official-url="officialUrl"
+        :current-platform="currentPlatform"
+        :platform-name="platformName"
+        :favorites="favorites"
+        @choose="choose"
+        @favorite="favorite"
+      />
+      <p v-if="notice" class="music-notice" role="status">{{ notice }}</p>
+    </template>
+  </PortraitMusic>
 </template>
