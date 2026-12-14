@@ -7,6 +7,7 @@ import { authSession } from '../authSession'
 import { useSeoPublication } from '../useSeoPublication'
 import SeoPublicationStatus from '../components/SeoPublicationStatus.vue'
 
+import { createAdminBackup } from '../adminBackup'
 import { useArticleEditor } from '../useArticleEditor'
 import { useTermEditor } from '../useTermEditor'
 
@@ -172,21 +173,15 @@ function exportBackup() {
   if (!editing.value && !termEditing.value) return
   try {
     const exportedAt = new Date().toISOString()
-    const backup = {
-      schemaVersion: 1,
+    const backup = createAdminBackup({
       exportedAt,
       article: editing.value
-        ? {
-            id: selected.value?.id ?? null,
-            version: selected.value?.version ?? null,
-            ...form,
-            tagIds: [...form.tagIds],
-          }
+        ? { ...form, id: selected.value?.id ?? null, version: selected.value?.version ?? null }
         : null,
-      term: termEditing.value ? { kind: termKind.value, id: termId.value ?? null, ...termForm } : null,
+      term: termEditing.value ? { ...termForm, kind: termKind.value, id: termId.value ?? null } : null,
       categories: categories.value,
       tags: tags.value,
-    }
+    })
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' }),
     )
