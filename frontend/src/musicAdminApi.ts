@@ -54,16 +54,17 @@ export const musicAdminApi = {
   sources: async (signal?: AbortSignal) =>
     (await sessionRequest<{ data: AdminMusicSource[] }>('/admin/music/playlists', 'GET', undefined, signal))
       .data,
-  create: (url: string, displayName: string) =>
-    sessionRequest('/admin/music/playlists', 'POST', { url, displayName }),
-  patch: (id: string, p: MusicSourcePatch) =>
-    sessionRequest<void>(`/admin/music/playlists/${encodeURIComponent(id)}`, 'PATCH', p),
-  sync: async (id: string) =>
+  create: (url: string, displayName: string, signal?: AbortSignal) =>
+    sessionRequest('/admin/music/playlists', 'POST', { url, displayName }, signal),
+  patch: (id: string, p: MusicSourcePatch, signal?: AbortSignal) =>
+    sessionRequest<void>(`/admin/music/playlists/${encodeURIComponent(id)}`, 'PATCH', p, signal),
+  sync: async (id: string, signal?: AbortSignal) =>
     (
       await sessionRequest<{ data: { runId: string; status: string } }>(
         `/admin/music/playlists/${encodeURIComponent(id)}/sync`,
         'POST',
         {},
+        signal,
       )
     ).data,
   run: async (id: string, signal?: AbortSignal) =>
@@ -82,6 +83,6 @@ export const musicAdminApi = {
       undefined,
       signal,
     ),
-  fillEmpty: (reason: string) =>
-    sessionRequest<void>('/admin/music/recommendations/today/fill-empty', 'POST', { reason }),
+  fillEmpty: (reason: string, signal?: AbortSignal) =>
+    sessionRequest<void>('/admin/music/recommendations/today/fill-empty', 'POST', { reason }, signal),
 }

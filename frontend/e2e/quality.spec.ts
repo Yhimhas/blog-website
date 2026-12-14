@@ -253,7 +253,7 @@ test('390px 键盘切换栏目，暂停定位后跨文章页保留音量和队�
   expect(sessions()).toBe(3)
 })
 
-async function adminMusicFixture(page: Page) {
+async function adminMusicFixture(page: Page, active = false) {
   await fixture(page, 'admin')
   const history: string[] = []
   const patches: unknown[] = []
@@ -284,6 +284,7 @@ async function adminMusicFixture(page: Page) {
           data: ['one', 'two'].map((id) => ({
             id,
             version: refreshes,
+            runId: active && refreshes === 1 ? 'running' : null,
             title: id,
             displayName: 'remote-' + refreshes,
             provider: 'netease',
@@ -483,4 +484,32 @@ test('已修改文章先更新，再用新版本发布并归档', async ({ page 
     ['POST', '/p/publish', 5],
     ['POST', '/p/archive', 6],
   ])
+})
+
+test('同步轮询从两秒转为空闲三十秒，离开音乐管理时取消在途保存', async ({ page }) => {
+  await page.clock.install()
+  const { first, history, patches, finishSave } = await adminMusicFixture(page, true)
+  await page.clock.fastForward(2100)
+  await expect.poll(() => history.length).toBe(2)
+  await expect(first.getByRole('button', { name: '立即同步' })).toBeEnabled()
+  await page.clock.fastForward(10000)
+  expect(history).toHaveLength(2)
+  await page.clock.fastForward(20500)
+  await expect.poll(() => history.length).toBe(3)
+  await expect(first.getByLabel('显示名')).toHaveValue('尚未保存')
+  await first.getByRole('button', { name: '保存' }).click()
+  await expect.poll(() => patches.length).toBe(1)
+  const failed = page.waitForEvent('requestfailed', {
+    predicate: (request) => request.method() === 'PATCH',
+    timeout: 5000,
+  })
+  try {
+    await page.locator('.admin-music').getByRole('link', { name: '文章管理' }).click()
+    await expect(page).toHaveURL(/\/admin$/)
+    await failed
+  } finally {
+    finishSave()
+  }
+  await page.clock.fastForward(31000)
+  expect(history).toHaveLength(3)
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onBeforeUnmount } from 'vue'
 import { RouterLink } from 'vue-router'
 import { musicAdminApi, type AdminMusicSource } from '../musicAdminApi'
 import { useMusicAdminStatus } from '../useMusicAdminStatus'
@@ -32,16 +32,19 @@ const url = ref(''),
   password = ref('')
 const time = (s: string | null) =>
   s ? new Date(s).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '—'
-async function act(fn: () => Promise<unknown>, message: string) {
+const lifetime = new AbortController()
+onBeforeUnmount(() => lifetime.abort())
+async function act(fn: (signal: AbortSignal) => Promise<unknown>, message: string) {
   if (busy.value) return
   busy.value = true
   notice.value = ''
   try {
-    await fn()
+    await fn(lifetime.signal)
+    if (lifetime.signal.aborted) return
     notice.value = message
     await refresh()
   } catch (e) {
-    showError(e)
+    if (!lifetime.signal.aborted) showError(e)
   } finally {
     busy.value = false
   }
@@ -58,29 +61,30 @@ function cooling(s: AdminMusicSource) {
   return !!s.cooldownUntil && Date.parse(s.cooldownUntil) > Date.now()
 }
 function createSource() {
-  return act(async () => {
-    await musicAdminApi.create(url.value, name.value)
+  return act(async (signal) => {
+    await musicAdminApi.create(url.value, name.value, signal)
     url.value = ''
     name.value = ''
   }, '来源已添加，可立即同步或开启自动同步。')
 }
 function sync(s: AdminMusicSource) {
-  return act(() => musicAdminApi.sync(s.id), '同步任务已接收，状态会自动更新。')
+  return act((signal) => musicAdminApi.sync(s.id, signal), '同步任务已接收，状态会自动更新。')
 }
 function toggleAuto(s: AdminMusicSource) {
   return act(
-    () => musicAdminApi.patch(s.id, { version: s.version, autoSyncEnabled: !s.autoSyncEnabled }),
+    (signal) =>
+      musicAdminApi.patch(s.id, { version: s.version, autoSyncEnabled: !s.autoSyncEnabled }, signal),
     s.autoSyncEnabled ? '自动同步已关闭。' : '自动同步已开启。',
   )
 }
 function toggleEnabled(s: AdminMusicSource) {
   return act(
-    () => musicAdminApi.patch(s.id, { version: s.version, enabled: !s.enabled }),
+    (signal) => musicAdminApi.patch(s.id, { version: s.version, enabled: !s.enabled }, signal),
     s.enabled ? '来源已停用。' : '来源已启用。',
   )
 }
 function fillEmpty() {
-  return act(() => musicAdminApi.fillEmpty(reason.value), '今日空推荐已补齐；发布后保持固定。')
+  return act((signal) => musicAdminApi.fillEmpty(reason.value, signal), '今日空推荐已补齐；发布后保持固定。')
 }
 </script>
 <template>
