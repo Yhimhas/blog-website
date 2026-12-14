@@ -26,8 +26,6 @@
     "batch": "登录与编辑页面",
     "reason": "逐页验证重登、冲突提示、表单和轮询",
     "files": [
-      "src/components/SeoPublicationStatus.vue",
-      "src/useSeoPublication.ts",
       "src/views/AdminView.vue",
       "src/views/LocalAdminView.vue"
     ]

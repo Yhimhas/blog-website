@@ -6,11 +6,13 @@ export interface SeoPublicationState {
   data?: SeoPublication
 }
 
-export function useSeoPublication(options: {
-  request?: (signal: AbortSignal) => Promise<SeoPublication>
-  intervalMs?: number
-  onUnauthorized?: (error: ApiError) => void
-} = {}) {
+export function useSeoPublication(
+  options: {
+    request?: (signal: AbortSignal) => Promise<SeoPublication>
+    intervalMs?: number
+    onUnauthorized?: (error: ApiError) => void
+  } = {},
+) {
   const state = ref<SeoPublicationState>({ status: 'checking' })
   const loading = ref(false)
   let running = false
@@ -39,20 +41,33 @@ export function useSeoPublication(options: {
       const data = await (options.request ?? blogApi.seoPublication)(active.signal)
       if (current !== generation || !running) return
       const ops = data.operations
-      const pending = ops && (!ops.expectedBuild || ops.currentBuild !== ops.expectedBuild || ops.currentRevision !== data.revision || ops.pendingSince)
-      const status = data.lastError || ops?.failures ? 'failed' : pending || data.revision !== data.appliedRevision ? 'pending' : 'current'
+      const pending =
+        ops &&
+        (!ops.expectedBuild ||
+          ops.currentBuild !== ops.expectedBuild ||
+          ops.currentRevision !== data.revision ||
+          ops.pendingSince)
+      const status =
+        data.lastError || ops?.failures
+          ? 'failed'
+          : pending || data.revision !== data.appliedRevision
+            ? 'pending'
+            : 'current'
       state.value = { status, data }
     } catch (error) {
       if (current !== generation || !running) return
       // A failed status request never means that the article mutation failed,
       // or that an older receipt still confirms the current static version.
       state.value = { status: 'unknown' }
-      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) options.onUnauthorized?.(error)
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403))
+        options.onUnauthorized?.(error)
     } finally {
       if (current === generation && running) {
         loading.value = false
         controller = undefined
-        timer = setTimeout(() => { void refresh() }, options.intervalMs ?? 5000)
+        timer = setTimeout(() => {
+          void refresh()
+        }, options.intervalMs ?? 5000)
       }
     }
   }
@@ -77,6 +92,9 @@ export function useSeoPublication(options: {
     // refresh and without changing the successful article notice on failure.
   }
 
-  onScopeDispose(() => { disposed = true; stop() })
+  onScopeDispose(() => {
+    disposed = true
+    stop()
+  })
   return { state, loading, start, stop, refresh, markPending }
 }
