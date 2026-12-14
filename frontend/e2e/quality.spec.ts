@@ -373,3 +373,114 @@ test('来源切换只刷新一次并重置页码，保存旧来源不关闭新�
   expect(history).toEqual(['/1/10', '/2/10', 'two/1/10', 'two/1/10'])
   expect(patches).toHaveLength(1)
 })
+
+test('分类面板展开并聚焦，标签冲突不锁定文章或覆盖输入', async ({ page }) => {
+  await fixture(page, 'admin')
+  await page.route('**/api/v1/admin/tags', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 409, json: { error: { code: 'CONFLICT' } } })
+      : route.fulfill({ json: { data: [] } }),
+  )
+  await page.goto('/admin')
+  await page.getByRole('button', { name: '新建文章' }).click()
+  const title = page.getByLabel('标题', { exact: true })
+  await title.fill('不覆盖此标题')
+  await page.getByRole('button', { name: '分类与标签管理' }).click()
+  const panel = page.locator('.term-manager')
+  await expect(panel.locator('summary')).toBeFocused()
+  await panel.getByRole('button', { name: '管理标签' }).click()
+  await panel.getByLabel('名称').fill('同名标签')
+  await panel.getByLabel('slug').fill('same')
+  await panel.getByRole('button', { name: '保存标签' }).click()
+  await expect(page.getByText(/这个分类或标签 slug 已被使用/)).toBeVisible()
+  await expect(panel.getByLabel('名称')).toHaveValue('同名标签')
+  await expect(title).toHaveValue('不覆盖此标题')
+  await expect(page.getByRole('button', { name: '保存文章' })).toBeEnabled()
+})
+
+test('取消或保存失败不发布，创建成功后发布失败可按原版本重试', async ({ page }) => {
+  await fixture(page, 'admin')
+  const writes: string[] = []
+  const saved = {
+    ...post,
+    id: 'saved',
+    categoryId: null,
+    tagIds: [],
+    version: 4,
+    revision: null,
+    status: 'draft',
+  }
+  await page.route('**/api/v1/admin/posts**', async (route) => {
+    const request = route.request()
+    if (request.method() === 'GET') return route.fulfill({ json: { data: [], pagination: { total: 0 } } })
+    const path = new URL(request.url()).pathname.slice('/api/v1/admin/posts'.length)
+    writes.push(
+      [request.method(), 'posts' + path, request.postDataJSON().version]
+        .filter((v) => v !== undefined)
+        .join(' '),
+    )
+    if (writes.length === 1 || writes.length === 3)
+      return route.fulfill({ status: 503, json: { error: { code: 'NOT_READY', message: '请稍后再试' } } })
+    await route.fulfill({ json: { data: path ? { ...saved, version: 5, status: 'published' } : saved } })
+  })
+  await page.goto('/admin')
+  await page.getByRole('button', { name: '新建文章' }).click()
+  await page.getByLabel('标题', { exact: true }).fill('第一篇')
+  await page.getByPlaceholder('my-first-post').fill('one')
+  await page.getByLabel('Markdown 正文').fill('正文')
+  const publish = page.getByRole('button', { name: '确认发布' })
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await publish.click()
+  expect(writes).toEqual([])
+  page.on('dialog', (dialog) => dialog.accept())
+  await publish.click()
+  await expect(page.getByText('请稍后再试')).toBeVisible()
+  expect(writes).toEqual(['POST posts'])
+  await publish.click()
+  await expect(page.getByText('文章已保存。')).toBeVisible()
+  await expect(page.getByText('请稍后再试')).toBeVisible()
+  await expect(page.getByText(/已发布到数据库/)).toHaveCount(0)
+  await publish.click()
+  await expect(page.getByText(/^文章已发布到数据库/)).toBeVisible()
+  expect(writes).toEqual([
+    'POST posts',
+    'POST posts',
+    'POST posts/saved/publish 4',
+    'POST posts/saved/publish 4',
+  ])
+})
+
+test('已修改文章先更新，再用新版本发布并归档', async ({ page }) => {
+  await fixture(page, 'admin')
+  const writes: unknown[] = []
+  let saved = { ...post, categoryId: null, tagIds: [], version: 4, revision: null, status: 'draft' }
+  await page.route('**/api/v1/admin/posts**', async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname.slice('/api/v1/admin/posts'.length)
+    if (!path) return route.fulfill({ json: { data: [saved], pagination: { total: 1 } } })
+    if (request.method() !== 'GET') {
+      const { version, title } = request.postDataJSON()
+      writes.push([request.method(), path, version])
+      saved = {
+        ...saved,
+        title: title ?? saved.title,
+        version: version + 1,
+        status: path.endsWith('/publish') ? 'published' : path.endsWith('/archive') ? 'archived' : 'draft',
+      }
+    }
+    return route.fulfill({ json: { data: saved } })
+  })
+  await page.goto('/admin')
+  await page.getByRole('button', { name: /第一篇/ }).click()
+  await page.getByLabel('标题', { exact: true }).fill('新标题')
+  page.on('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: '确认发布' }).click()
+  await expect(page.getByText(/^文章已发布到数据库/)).toBeVisible()
+  await page.getByRole('button', { name: '归档文章' }).click()
+  await expect(page.getByText(/^文章已归档，公开 API/)).toBeVisible()
+  expect(writes).toEqual([
+    ['PATCH', '/p', 4],
+    ['POST', '/p/publish', 5],
+    ['POST', '/p/archive', 6],
+  ])
+})
