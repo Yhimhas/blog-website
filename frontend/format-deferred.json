@@ -4,10 +4,7 @@
     "reason": "按测试套件拆分排版并核对发现数量和断言",
     "files": [
       "scripts/admin-seo-view.test.mjs",
-      "scripts/admin-session-view.test.mjs",
-      "scripts/blog-api.test.mjs",
       "scripts/content.test.mjs",
-      "scripts/markdown-navigation.test.mjs",
       "scripts/seo-build.test.mjs",
       "scripts/seo-publication.test.mjs",
       "scripts/seo.test.mjs"
