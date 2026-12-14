@@ -5,25 +5,44 @@ import { parseRecommendations, fetchRecommendations } from '../src/musicRecommen
 import { useMusicRecommendations } from '../src/useMusicRecommendations.ts'
 
 const item = {
-  id: 'bilibili:api-only', playlistId: 'bilibili:new-playlist', provider: 'bilibili',
-  title: 'API 曲目', author: '作者', sourceUrl: 'https://www.bilibili.com/video/BV123',
+  id: 'bilibili:api-only',
+  playlistId: 'bilibili:new-playlist',
+  provider: 'bilibili',
+  title: 'API 曲目',
+  author: '作者',
+  sourceUrl: 'https://www.bilibili.com/video/BV123',
   embedUrl: 'https://player.bilibili.com/player.html?bvid=BV123',
 }
-const payload = (items = [item]) => ({ data: { date: '2026-09-24', timezone: 'Asia/Shanghai', status: 'ready', items } })
+const payload = (items = [item]) => ({
+  data: { date: '2026-09-24', timezone: 'Asia/Shanghai', status: 'ready', items },
+})
 const snapshot = () => parseRecommendations(payload())
-const settle = async () => { await Promise.resolve(); await nextTick() }
+const settle = async () => {
+  await Promise.resolve()
+  await nextTick()
+}
 function mount(t, options = {}) {
   const scope = effectScope()
   const day = ref('2026-09-25')
-  const result = scope.run(() => useMusicRecommendations({ mode: 'api', day, localTracks: snapshot().items, ...options }))
+  const result = scope.run(() =>
+    useMusicRecommendations({ mode: 'api', day, localTracks: snapshot().items, ...options }),
+  )
   t.after(() => scope.stop())
   return { ...result, day, scope }
 }
 
 test('DTO maps remote-only tracks and keeps server date/order; nullable links do not invent players', () => {
-  const result = parseRecommendations(payload([item, { ...item, id: 'netease:42', provider: 'netease', author: null, sourceUrl: null, embedUrl: null }]))
+  const result = parseRecommendations(
+    payload([
+      item,
+      { ...item, id: 'netease:42', provider: 'netease', author: null, sourceUrl: null, embedUrl: null },
+    ]),
+  )
   assert.equal(result.date, '2026-09-24')
-  assert.deepEqual(result.items.map(track => track.id), [item.id, 'netease:42'])
+  assert.deepEqual(
+    result.items.map((track) => track.id),
+    [item.id, 'netease:42'],
+  )
   assert.equal(result.items[0].artist, '作者')
   assert.equal(result.items[0].url, item.sourceUrl)
   assert.equal(result.items[1].embedUrl, '')
@@ -31,18 +50,29 @@ test('DTO maps remote-only tracks and keeps server date/order; nullable links do
 })
 
 test('invalid snapshots fail as a whole, including unsafe URLs and duplicate IDs', () => {
-  for (const data of [null, {}, { ...payload().data, status: 'pending' },
-    { ...payload().data, date: '2026-02-30' }, { ...payload().data, timezone: 'UTC' },
-    { ...payload().data, items: null }]) assert.throws(() => parseRecommendations({ data }))
-  for (const patch of [{ provider: 'other' }, { title: '' }, { playlistId: null },
-    { sourceUrl: 'javascript:alert(1)' }, { embedUrl: 'https://evil.example/player.html' }]) {
+  for (const data of [
+    null,
+    {},
+    { ...payload().data, status: 'pending' },
+    { ...payload().data, date: '2026-02-30' },
+    { ...payload().data, timezone: 'UTC' },
+    { ...payload().data, items: null },
+  ])
+    assert.throws(() => parseRecommendations({ data }))
+  for (const patch of [
+    { provider: 'other' },
+    { title: '' },
+    { playlistId: null },
+    { sourceUrl: 'javascript:alert(1)' },
+    { embedUrl: 'https://evil.example/player.html' },
+  ]) {
     assert.throws(() => parseRecommendations(payload([{ ...item, ...patch }])))
   }
   assert.throws(() => parseRecommendations(payload([item, item])))
   assert.deepEqual(parseRecommendations(payload([])).items, [])
 })
 
-test('HTTP errors, invalid JSON and bad envelopes never become successful empty results', async t => {
+test('HTTP errors, invalid JSON and bad envelopes never become successful empty results', async (t) => {
   const signal = new AbortController().signal
   let response = new Response('', { status: 503 })
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -59,10 +89,13 @@ test('HTTP errors, invalid JSON and bad envelopes never become successful empty 
   assert.deepEqual((await fetchRecommendations(signal)).items, [])
 })
 
-test('loading → error clears data, retry → ready uses API, successful [] → empty', async t => {
+test('loading → error clears data, retry → ready uses API, successful [] → empty', async (t) => {
   let finish
-  let request = () => new Promise((resolve, reject) => { finish = { resolve, reject } })
-  const model = mount(t, { request: signal => request(signal) })
+  let request = () =>
+    new Promise((resolve, reject) => {
+      finish = { resolve, reject }
+    })
+  const model = mount(t, { request: (signal) => request(signal) })
   assert.equal(model.state.value.status, 'loading')
   assert.deepEqual(model.recommendations.value, [])
   finish.reject(new Error('offline'))
@@ -73,7 +106,9 @@ test('loading → error clears data, retry → ready uses API, successful [] →
   await model.reload()
   assert.equal(model.state.value.status, 'ready')
   assert.equal(model.recommendationDate.value, '2026-09-24')
-  request = async () => { throw new Error('offline again') }
+  request = async () => {
+    throw new Error('offline again')
+  }
   await model.reload()
   assert.equal(model.state.value.status, 'error')
   assert.deepEqual(model.recommendations.value, [])
@@ -82,9 +117,9 @@ test('loading → error clears data, retry → ready uses API, successful [] →
   assert.equal(model.state.value.status, 'empty')
 })
 
-test('day changes cancel previous requests; stale completion cannot overwrite a new result', async t => {
+test('day changes cancel previous requests; stale completion cannot overwrite a new result', async (t) => {
   const calls = []
-  const model = mount(t, { request: signal => new Promise(resolve => calls.push({ signal, resolve })) })
+  const model = mount(t, { request: (signal) => new Promise((resolve) => calls.push({ signal, resolve })) })
   model.day.value = '2026-09-26'
   await nextTick()
   assert.equal(calls[0].signal.aborted, true)
@@ -101,11 +136,19 @@ test('day changes cancel previous requests; stale completion cannot overwrite a 
   assert.equal(model.state.value.status, 'loading')
 })
 
-test('timeout becomes error and a late response is ignored', async t => {
+test('timeout becomes error and a late response is ignored', async (t) => {
   let finish
   let signal
-  const model = mount(t, { timeoutMs: 5, request: active => { signal = active; return new Promise(resolve => { finish = resolve }) } })
-  await new Promise(resolve => setTimeout(resolve, 20))
+  const model = mount(t, {
+    timeoutMs: 5,
+    request: (active) => {
+      signal = active
+      return new Promise((resolve) => {
+        finish = resolve
+      })
+    },
+  })
+  await new Promise((resolve) => setTimeout(resolve, 20))
   assert.equal(model.state.value.status, 'error')
   assert.equal(signal.aborted, true)
   finish(snapshot())
@@ -113,7 +156,7 @@ test('timeout becomes error and a late response is ignored', async t => {
   assert.equal(model.state.value.status, 'error')
 })
 
-test('explicit local fallback makes no API request', async t => {
+test('explicit local fallback makes no API request', async (t) => {
   const model = mount(t, { mode: 'local', request: () => assert.fail('local fallback must not fetch') })
   assert.equal(model.localFallback, true)
   assert.equal(model.state.value.status, 'ready')
