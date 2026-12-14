@@ -44,12 +44,16 @@ function backdrop(el: Element, done: () => void, enter: boolean) {
       onComplete: () => {
         transitions.delete(el)
         queueMicrotask(done)
-      }
+      },
     })
     if (enter) {
       timeline.fromTo(image, { opacity: 0 }, { opacity: 1, duration: 0.55, ease: 'power2.out' })
-      timeline.fromTo(image, { scale: 1.035, xPercent: -0.5 },
-        { scale: 1, xPercent: 0, duration: 0.85, ease: 'power3.out', clearProps: 'transform' }, 0)
+      timeline.fromTo(
+        image,
+        { scale: 1.035, xPercent: -0.5 },
+        { scale: 1, xPercent: 0, duration: 0.85, ease: 'power3.out', clearProps: 'transform' },
+        0,
+      )
     } else {
       timeline.to(image, { opacity: 0, duration: 0.3, ease: 'power2.out' })
     }
@@ -82,7 +86,10 @@ function backdrop(el: Element, done: () => void, enter: boolean) {
             :src="background.url"
             alt=""
             decoding="async"
-            :style="{ '--pm-focal': background.focalPoint, '--pm-desktop-focal': background.desktopFocalPoint }"
+            :style="{
+              '--pm-focal': background.focalPoint,
+              '--pm-desktop-focal': background.desktopFocalPoint,
+            }"
           />
         </picture>
       </Transition>

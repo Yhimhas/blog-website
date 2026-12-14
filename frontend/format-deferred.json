@@ -6,11 +6,8 @@
       "src/components/EntryIntro.vue",
       "src/components/SiteIcon.vue",
       "src/components/introduction.vue",
-      "src/components/portrait-music/PortraitMusic.vue",
-      "src/components/portrait-music/gsap.ts",
       "src/views/AboutView.vue",
       "src/views/HomeView.vue",
-      "src/views/MusicHistoryView.vue",
       "src/views/NotFoundView.vue"
     ]
   },

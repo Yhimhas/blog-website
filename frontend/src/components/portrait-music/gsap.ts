@@ -41,7 +41,7 @@ export function useGsapScope(root: Ref<HTMLElement | undefined>, reduced: Readon
     (value) => {
       if (value) finish()
     },
-    { flush: 'sync' }
+    { flush: 'sync' },
   )
   onBeforeUnmount(() => {
     context?.revert()
@@ -58,16 +58,10 @@ export function useGsapTransition(root: Ref<HTMLElement | undefined>, motion: Mo
     transitions.get(element)?.kill()
     transitions.delete(element)
     gsap.set([element, ...element.querySelectorAll('[data-motion-item], [data-motion-layer]')], {
-      clearProps: 'transform,opacity,visibility,willChange'
+      clearProps: 'transform,opacity,visibility,willChange',
     })
   }
-  function transition(
-    element: Element,
-    done: () => void,
-    enter: boolean,
-    direction = 1,
-    source = false
-  ) {
+  function transition(element: Element, done: () => void, enter: boolean, direction = 1, source = false) {
     cancel(element)
     // out-in's afterLeave can re-enter Vue's patch if done fires synchronously.
     if (motion.reduced.value) {
@@ -87,7 +81,7 @@ export function useGsapTransition(root: Ref<HTMLElement | undefined>, motion: Mo
           transitions.delete(element)
           gsap.set(targets, { clearProps: 'transform,opacity,visibility,willChange' })
           queueMicrotask(done)
-        }
+        },
       })
       gsap.set(el, { willChange: 'transform,opacity' })
       if (enter) {
@@ -95,14 +89,14 @@ export function useGsapTransition(root: Ref<HTMLElement | undefined>, motion: Mo
           el,
           { autoAlpha: 0, x: source ? 0 : distance, y: source ? distance : 0 },
           { autoAlpha: 1, x: 0, y: 0, duration: base * (source ? 0.36 : 0.65) },
-          0
+          0,
         )
         if (layers.length)
           tl.fromTo(
             layers,
             { autoAlpha: 0, y: 12 },
             { autoAlpha: 1, y: 0, duration: base * 0.48, stagger: 0.045 },
-            base * 0.12
+            base * 0.12,
           )
         if (rows.length)
           tl.fromTo(
@@ -112,9 +106,9 @@ export function useGsapTransition(root: Ref<HTMLElement | undefined>, motion: Mo
               autoAlpha: 1,
               y: 0,
               duration: base * 0.36,
-              stagger: { amount: Math.min(0.14, rows.length * 0.022) }
+              stagger: { amount: Math.min(0.14, rows.length * 0.022) },
             },
-            base * 0.12
+            base * 0.12,
           )
       } else
         tl.to(el, {
@@ -122,7 +116,7 @@ export function useGsapTransition(root: Ref<HTMLElement | undefined>, motion: Mo
           x: source ? 0 : -distance * 0.55,
           y: source ? -5 : 0,
           duration: base * 0.22,
-          ease: 'power2.in'
+          ease: 'power2.in',
         })
       return tl
     })
