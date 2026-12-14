@@ -24,7 +24,7 @@ const status = ref('草稿仅保存在此浏览器，不会发布到网站。')
 const storageBlocked = ref(false)
 try {
   const raw = localStorage.getItem(storageKey)
-  if (raw) {
+  if (raw !== null) {
     const data: unknown = JSON.parse(raw)
     const fields = ['id', 'title', 'slug', 'published', 'category', 'summary', 'tags', 'body', 'updated']
     if (
@@ -279,7 +279,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
           </li>
         </ol>
         <div class="admin-guide-note">
-          此页面是公开可访问的本地编辑工具，没有登录或云端同步。更换浏览器不会带上草稿，请及时导出备份。
+          此页面需要管理员登录。草稿只保存在当前浏览器，不会随账号同步，请及时导出备份。
         </div>
       </aside>
     </div>

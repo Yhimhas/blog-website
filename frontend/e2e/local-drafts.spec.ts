@@ -1,0 +1,134 @@
+import { readFile } from 'node:fs/promises'
+import { test, expect, type Page } from '@playwright/test'
+
+const key = 'yhimhas:editor:drafts:v1'
+const draft = {
+  id: 'old',
+  title: '旧稿',
+  slug: 'my-draft',
+  published: '2026-12-13',
+  category: '开发笔记',
+  summary: '简介',
+  tags: 'Vue，测试,Vue',
+  body: '## 内容',
+  updated: '2026-12-13T03:00:00.000Z',
+}
+
+async function open(page: Page, raw: string, denied: 'read' | 'write' | null = null) {
+  const writes: string[] = []
+  await page.route('**/api/v1/**', (route) => {
+    if (route.request().method() !== 'GET') writes.push(route.request().url())
+    if (!route.request().url().endsWith('/session'))
+      return route.fulfill({ json: { data: [], pagination: { total: 0 } } })
+    return route.fulfill({
+      json: { data: { user: { id: 'u', username: 'admin', role: 'admin' }, csrfToken: 'fixture' } },
+    })
+  })
+  await page.addInitScript(
+    ({ key, raw, denied }) => {
+      sessionStorage.setItem('yhimhas:intro:v1', 'seen')
+      localStorage.setItem(key, raw)
+      const get = Storage.prototype.getItem,
+        set = Storage.prototype.setItem
+      Storage.prototype.getItem = function (k) {
+        if (k === key && denied === 'read') throw new DOMException('denied', 'SecurityError')
+        return get.call(this, k)
+      }
+      Storage.prototype.setItem = function (k, value) {
+        if (k === key && denied === 'write') throw new DOMException('full', 'QuotaExceededError')
+        set.call(this, k, value)
+      }
+    },
+    { key, raw, denied },
+  )
+  await page.goto('/admin/local')
+  await expect(page.getByRole('heading', { name: /内容管理/ })).toBeVisible()
+  return writes
+}
+async function editOld(page: Page) {
+  await page.getByText(/本地草稿 · 1/).click()
+  await page.getByLabel('编辑草稿：旧稿').click()
+  await expect(page.getByLabel('文章标题')).toBeFocused()
+  await page.getByLabel('文章标题').fill('改稿')
+}
+async function download(page: Page) {
+  const pending = page.waitForEvent('download')
+  await page.getByRole('button', { name: /导出 Markdown/ }).click()
+  const file = await pending
+  expect(file.suggestedFilename()).toBe('my-draft.md')
+  const content = await readFile(await file.path(), 'utf8')
+  expect(content).toContain('title: 改稿')
+  expect(content).toContain('slug: my-draft')
+  expect(content).toContain('## 内容')
+  await expect(page.getByText(/✓ 已保存或导出/)).toBeVisible()
+}
+
+test('旧草稿按 ID 更新，非法内容或重复 slug 不下载', async ({ page }) => {
+  const writes = await open(page, JSON.stringify([draft]))
+  await editOld(page)
+  await page.getByRole('button', { name: '保存草稿' }).click()
+  await expect(page.getByText(/已保存到此浏览器/)).toBeVisible()
+  const saved = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), key)
+  expect(saved).toEqual([{ ...draft, title: '改稿', updated: expect.any(String) }])
+  const downloads: string[] = []
+  page.on('download', (file) => downloads.push(file.suggestedFilename()))
+  const slug = page.getByPlaceholder('my-new-post')
+  for (const [value, error] of [
+    ['building', 'slug 与已收录文章重复'],
+    ['Bad_slug', 'slug 仅支持'],
+  ] as const) {
+    await slug.fill(value)
+    await page.getByRole('button', { name: /导出 Markdown/ }).click()
+    await expect(page.getByRole('status').filter({ hasText: error })).toBeVisible()
+    await expect(page.getByText(/● 尚未保存/)).toBeVisible()
+  }
+  await slug.fill('my-draft')
+  await download(page)
+  expect(downloads).toEqual(['my-draft.md'])
+  expect(writes).toEqual([])
+})
+
+test('配额不足保留原列表，阻止切换与离开，导出后允许离开', async ({ page }) => {
+  const raw = JSON.stringify([draft])
+  const writes = await open(page, raw, 'write')
+  await editOld(page)
+  await page.getByRole('button', { name: /新建草稿/ }).click()
+  await expect(page.getByText(/保存失败，浏览器存储/)).toBeVisible()
+  await expect(page.getByLabel('编辑草稿：旧稿')).toBeVisible()
+  await expect(page.getByLabel('文章标题')).toHaveValue('改稿')
+  await page.getByRole('link', { name: /查看博客/ }).click()
+  await expect(page).toHaveURL(/admin\/local$/)
+  expect(
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))),
+  ).toBe(false)
+  expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(raw)
+  await download(page)
+  await page.getByRole('link', { name: /查看博客/ }).click()
+  await expect(page).toHaveURL(/\/blog$/)
+  expect(writes).toEqual([])
+})
+
+for (const [scenario, raw] of [
+  ['无效 JSON', '{'],
+  ['空存储值', ''],
+  ['字段缺失', '[{}]'],
+  ['重复 ID', JSON.stringify([draft, draft])],
+  ['拒绝读取', '[]'],
+] as const) {
+  test('不可读草稿保护原值并可导出 · ' + scenario, async ({ page }) => {
+    const writes = await open(page, raw, scenario === '拒绝读取' ? 'read' : null)
+    await expect(page.getByText(/无法读取本地草稿/)).toBeVisible()
+    await page.getByRole('button', { name: /新建草稿/ }).click()
+    await page.getByLabel('文章标题').fill('改稿')
+    await page.getByPlaceholder('my-new-post').fill('my-draft')
+    await page.getByLabel('文章摘要').fill('简介')
+    await page.getByLabel(/标签（逗号分隔）/).fill('Vue')
+    await page.getByLabel(/正文 \/ Markdown/).fill('## 内容')
+    await page.getByRole('button', { name: '保存草稿' }).click()
+    await expect(page.getByText(/本地存储不可用/)).toBeVisible()
+    await expect(page.getByText(/● 尚未保存/)).toBeVisible()
+    await download(page)
+    expect(await page.evaluate((key) => localStorage[key], key)).toBe(raw)
+    expect(writes).toEqual([])
+  })
+}
