@@ -485,8 +485,7 @@ async function logout() {
                     : selected?.status === 'published' || selected?.revision
                       ? '保存修订草稿'
                       : '保存文章'
-                }}</button
-              ><button
+                }}</button><button
                 type="button"
                 :disabled="autoSaving || !authenticated || (conflict && !!selected)"
                 @click="save(true)"
