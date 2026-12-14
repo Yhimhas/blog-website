@@ -1,5 +1,5 @@
-import bilibiliPlaylist from "./data/bilibili-playlist.json"
-import neteasePlaylist from "./data/netease-playlist.json"
+import bilibiliPlaylist from './data/bilibili-playlist.json'
+import neteasePlaylist from './data/netease-playlist.json'
 
 /** 站点歌单配置。收到真实歌单链接并验证曲目后填写，不使用示例歌曲冒充平台数据。 */
 export interface PlatformTrack {
@@ -24,7 +24,7 @@ export interface PlatformPlaylist {
   embedUrl?: string
 }
 export const platformPlaylists: PlatformPlaylist[] = [
-  { ...bilibiliPlaylist, platform: "bilibili", syncStatus: 'ready' },
+  { ...bilibiliPlaylist, platform: 'bilibili', syncStatus: 'ready' },
   { ...neteasePlaylist, platform: 'netease', syncStatus: 'pending' },
 ]
 
@@ -35,6 +35,8 @@ export function officialEmbed(url?: string): string | undefined {
     if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port) return undefined
     if (parsed.hostname === 'music.163.com' && parsed.pathname === '/outchain/player') return parsed.href
     if (parsed.hostname === 'player.bilibili.com' && parsed.pathname === '/player.html') return parsed.href
-  } catch { /* 没有合法来源时不加载 iframe。 */ }
+  } catch {
+    /* 没有合法来源时不加载 iframe。 */
+  }
   return undefined
 }

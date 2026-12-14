@@ -17,9 +17,7 @@
     "reason": "随收藏、推荐和跨日刷新用例单独审查",
     "files": [
       "src/musicDaily.ts",
-      "src/musicFavorites.ts",
-      "src/musicRecommendations.ts",
-      "src/musicSources.ts"
+      "src/musicRecommendations.ts"
     ]
   },
   {
