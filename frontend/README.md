@@ -14,6 +14,14 @@
 
 管理页变更还需运行 `pnpm run test:blog` 和 `pnpm run test:e2e`。音乐管理补跑 `pnpm run test:music`，本地草稿补跑 `pnpm run test:content`。详见[管理页改进与验收记录](../docs/frontend-format-and-admin-maintainability-20261213.md#5-实施与验证记录)。
 
+## 本地草稿与多标签页
+
+`/admin/local` 保留 `yhimhas:editor:drafts:v1` 的草稿数组。保存时通过同源 Web Locks 串行写入，在锁内重新读取最新列表，仅替换当前 ID。其他标签页的存储通知会刷新列表，编辑器保留本页输入。
+
+- 同一草稿已被其他标签页修改或移除时，保存会提示冲突。选择“另存为新草稿”可用新 ID 保留本页内容，原稿保持不变。也可以导出 Markdown。
+- 站内切换会先尝试保存，保存失败或仍有后续输入时留在当前页。刷新、关闭前请手动保存或导出，浏览器的离开事件无法等待异步锁。Web Locks 不可用时保留编辑和导出能力，暂停本地写入。
+- 升级前已打开的旧页面不参与加锁。请先导出旧页面中的未保存内容，再刷新各标签页。回归用例见[草稿浏览器测试](e2e/local-drafts.spec.ts)。
+
 ## 每日推荐 API
 
 音乐页请求同源 `GET /api/v1/music/recommendations/today`，使用后端返回的上海日期及曲目快照，不再调用本地抽选函数。音乐库从后端分页读取；本地歌单文件保留用于既有兼容逻辑。当前推荐可被搜索、选择和收藏。
