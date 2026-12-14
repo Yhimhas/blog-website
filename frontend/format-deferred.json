@@ -3,11 +3,9 @@
     "batch": "播放与曲库组件",
     "reason": "逐个核对按钮、队列和移动端布局",
     "files": [
-      "src/components/MiniMusicPlayer.vue",
       "src/components/MusicIcon.vue",
       "src/components/MusicLibraryPanel.vue",
       "src/components/PlaybackQueue.vue",
-      "src/components/PlayerPanel.vue",
       "src/components/PlaylistStatus.vue",
       "src/components/TrackList.vue"
     ]
