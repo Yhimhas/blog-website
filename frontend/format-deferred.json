@@ -28,7 +28,6 @@
     "files": [
       "src/components/SeoPublicationStatus.vue",
       "src/useSeoPublication.ts",
-      "src/views/AdminMusicView.vue",
       "src/views/AdminView.vue",
       "src/views/LocalAdminView.vue",
       "src/views/LoginView.vue"
