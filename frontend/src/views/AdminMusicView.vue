@@ -1,12 +1,26 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { musicAdminApi, type AdminMusicSource, type MusicSyncRun } from '../musicAdminApi'
+import { musicAdminApi, type AdminMusicSource } from '../musicAdminApi'
 import { useMusicAdminStatus } from '../useMusicAdminStatus'
 import { useMusicSourceEditor } from '../useMusicSourceEditor'
 import { authSession } from '../authSession'
-const { sources, runs, selected, page, total, systemStatus, refresh, showError, loading, error, needsLogin } =
-  useMusicAdminStatus()
+import MusicSyncHistory from '../components/MusicSyncHistory.vue'
+const {
+  sources,
+  runs,
+  selectSource,
+  changePage,
+  selected,
+  page,
+  total,
+  systemStatus,
+  refresh,
+  showError,
+  loading,
+  error,
+  needsLogin,
+} = useMusicAdminStatus()
 const { editing, edit, save } = useMusicSourceEditor(act)
 const busy = ref(false),
   notice = ref('')
@@ -17,15 +31,6 @@ const url = ref(''),
   password = ref('')
 const time = (s: string | null) =>
   s ? new Date(s).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '—'
-const outcome = (r: MusicSyncRun) =>
-  ({
-    changed: '已更新',
-    unchanged: '无变化',
-    waiting_empty_confirmation: '空结果待复核',
-    cancelled: '已取消',
-    failed: '失败',
-    interrupted: '已中断',
-  })[r.outcome || ''] || r.status
 async function act(fn: () => Promise<unknown>, message: string) {
   if (busy.value) return
   busy.value = true
@@ -156,15 +161,7 @@ function cooling(s: AdminMusicSource) {
           >
             {{ s.enabled ? '停用' : '启用' }}来源</button
           ><button @click="edit(s)">编辑显示名与周期</button
-          ><button
-            @click="
-              selected = s.id
-              page = 1
-              refresh()
-            "
-          >
-            查看记录
-          </button>
+          ><button @click="selectSource(s.id)">查看记录</button>
         </div>
         <form v-if="editing?.id === s.id" @submit.prevent="save">
           <label
@@ -185,64 +182,16 @@ function cooling(s: AdminMusicSource) {
           ><button type="button" @click="editing = null">取消编辑</button>
         </form>
       </section>
-      <section>
-        <h2>同步记录</h2>
-        <label
-          >来源<select
-            v-model="selected"
-            @change="
-              page = 1
-              refresh()
-            "
-          >
-            <option value="">全部来源</option>
-            <option v-for="s in sources" :key="s.id" :value="s.id">{{ s.title }}</option>
-          </select></label
-        >
-        <div class="history">
-          <table>
-            <thead>
-              <tr>
-                <th>开始（上海时间）</th>
-                <th>来源 / 触发</th>
-                <th>结果</th>
-                <th>增 / 删 / 改</th>
-                <th>有效 / 源总数 / 跳过</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="r in runs" :key="r.runId">
-                <td>{{ time(r.startedAt) }}</td>
-                <td>{{ r.sourceId }} / {{ r.triggerKind }}</td>
-                <td>{{ outcome(r) }}<br />{{ r.errorCode }}</td>
-                <td>{{ r.addedCount }} / {{ r.removedCount }} / {{ r.updatedCount }}</td>
-                <td>{{ r.candidateCount }} / {{ r.sourceCount }} / {{ r.skippedCount }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p v-if="!runs.length">暂无同步记录。</p>
-        <div class="actions">
-          <button
-            :disabled="page <= 1"
-            @click="
-              page--
-              refresh()
-            "
-          >
-            上一页</button
-          ><span>{{ page }} / {{ Math.max(1, Math.ceil(total / 10)) }}</span
-          ><button
-            :disabled="page * 10 >= total"
-            @click="
-              page++
-              refresh()
-            "
-          >
-            下一页
-          </button>
-        </div>
-      </section>
+      <MusicSyncHistory
+        :sources="sources"
+        :selected="selected"
+        :runs="runs"
+        :page="page"
+        :total="total"
+        :time="time"
+        @select-source="selectSource"
+        @change-page="changePage"
+      />
       <form
         @submit.prevent="act(() => musicAdminApi.fillEmpty(reason), '今日空推荐已补齐；发布后保持固定。')"
       >
@@ -265,13 +214,13 @@ function cooling(s: AdminMusicSource) {
   font-size: clamp(2rem, 5vw, 3.4rem);
 }
 nav,
-.actions {
+.admin-music :deep(.actions) {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   align-items: center;
 }
-form,
+.admin-music :deep(form),
 section {
   margin: 24px 0;
   padding: 24px;
@@ -280,13 +229,13 @@ section {
   border: 1px solid #454950;
   border-radius: 8px;
 }
-label {
+.admin-music :deep(label) {
   display: grid;
   gap: 8px;
   margin: 16px 0;
 }
-input,
-select {
+.admin-music :deep(input),
+.admin-music :deep(select) {
   width: 100%;
   background: #252830;
   border: 1px solid #747983;
@@ -295,7 +244,7 @@ select {
   border-radius: 4px;
   font: inherit;
 }
-button {
+.admin-music :deep(button) {
   padding: 10px 14px;
   border: 1px solid #878d99;
   background: #272b34;
@@ -303,7 +252,7 @@ button {
   border-radius: 4px;
   cursor: pointer;
 }
-button:disabled {
+.admin-music :deep(button:disabled) {
   opacity: 0.45;
   cursor: default;
 }
@@ -335,21 +284,7 @@ dt {
 dd {
   margin: 6px 0;
 }
-.history {
-  overflow-x: auto;
-}
-table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-}
-td,
-th {
-  padding: 12px;
-  border-bottom: 1px solid #454950;
-  white-space: nowrap;
-}
-:focus-visible {
+.admin-music :deep(:focus-visible) {
   outline: 2px solid #b4d6ff;
   outline-offset: 3px;
 }
@@ -357,7 +292,7 @@ th {
   .admin-music {
     padding: 90px 12px 36px;
   }
-  form,
+  .admin-music :deep(form),
   section {
     padding: 16px;
   }

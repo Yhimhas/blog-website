@@ -14,7 +14,16 @@ export function useMusicAdminStatus() {
   let disposed = false,
     timer: ReturnType<typeof setTimeout> | undefined,
     request: AbortController | undefined
+  function selectSource(id: string) {
+    selected.value = id
+    return changePage(1)
+  }
+  function changePage(next: number) {
+    page.value = next
+    return refresh()
+  }
   async function refresh() {
+    if (disposed) return
     clearTimeout(timer)
     request?.abort()
     const c = new AbortController()
@@ -56,6 +65,8 @@ export function useMusicAdminStatus() {
     sources,
     runs,
     selected,
+    selectSource,
+    changePage,
     page,
     total,
     systemStatus,
