@@ -1,12 +1,1 @@
-[
-  {
-    "batch": "行为测试",
-    "reason": "按测试套件拆分排版并核对发现数量和断言",
-    "files": [
-      "scripts/admin-seo-view.test.mjs",
-      "scripts/seo-build.test.mjs",
-      "scripts/seo-publication.test.mjs",
-      "scripts/seo.test.mjs"
-    ]
-  }
-]
+[]

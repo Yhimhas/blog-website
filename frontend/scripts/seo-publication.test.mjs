@@ -4,8 +4,18 @@ import { effectScope, nextTick } from 'vue'
 import { ApiError } from '../src/blogApi.ts'
 import { useSeoPublication } from '../src/useSeoPublication.ts'
 
-const receipt = { sourceId: '11111111-2222-3333-4444-555555555555', revision: '9007199254740993', appliedRevision: '9007199254740993', lastAttemptAt: '2026-10-03T00:00:00Z', publishedAt: '2026-10-03T00:00:00Z', lastError: '' }
-const settle = async () => { await Promise.resolve(); await nextTick() }
+const receipt = {
+  sourceId: '11111111-2222-3333-4444-555555555555',
+  revision: '9007199254740993',
+  appliedRevision: '9007199254740993',
+  lastAttemptAt: '2026-10-03T00:00:00Z',
+  publishedAt: '2026-10-03T00:00:00Z',
+  lastError: '',
+}
+const settle = async () => {
+  await Promise.resolve()
+  await nextTick()
+}
 function monitor(t, options) {
   const scope = effectScope()
   const model = scope.run(() => useSeoPublication(options))
@@ -13,14 +23,26 @@ function monitor(t, options) {
   return { ...model, scope }
 }
 
-test('receipt transitions distinguish pending, last failure, completion and unavailable status', async t => {
+test('receipt transitions distinguish pending, last failure, completion and unavailable status', async (t) => {
   let result = receipt
   let fail = false
-  const model = monitor(t, { request: async () => { if (fail) throw new Error('offline'); return result } })
+  const model = monitor(t, {
+    request: async () => {
+      if (fail) throw new Error('offline')
+      return result
+    },
+  })
   await model.start()
   assert.equal(model.state.value.status, 'current')
   // A receipt for the same content revision cannot confirm a different frontend.
-  const operations = { expectedBuild: 'B', currentBuild: 'A', currentRevision: receipt.revision, pendingSince: 1, failures: 0, alerts: [] }
+  const operations = {
+    expectedBuild: 'B',
+    currentBuild: 'A',
+    currentRevision: receipt.revision,
+    pendingSince: 1,
+    failures: 0,
+    alerts: [],
+  }
   result = { ...receipt, operations }
   await model.refresh()
   assert.equal(model.state.value.status, 'pending')
@@ -47,9 +69,14 @@ test('receipt transitions distinguish pending, last failure, completion and unav
   assert.equal(model.state.value.status, 'current')
 })
 
-test('successful article changes invalidate a poll started before the mutation', async t => {
+test('successful article changes invalidate a poll started before the mutation', async (t) => {
   const pending = []
-  const model = monitor(t, { request: signal => new Promise(resolve => { pending.push({ resolve, signal }) }) })
+  const model = monitor(t, {
+    request: (signal) =>
+      new Promise((resolve) => {
+        pending.push({ resolve, signal })
+      }),
+  })
   const initial = model.start()
   model.markPending()
   assert.equal(model.state.value.status, 'pending')
@@ -64,9 +91,14 @@ test('successful article changes invalidate a poll started before the mutation',
   assert.equal(model.state.value.status, 'pending')
 })
 
-test('newer manual refresh wins even if an older failure arrives later', async t => {
+test('newer manual refresh wins even if an older failure arrives later', async (t) => {
   const pending = []
-  const model = monitor(t, { request: signal => new Promise((resolve, reject) => { pending.push({ resolve, reject, signal }) }) })
+  const model = monitor(t, {
+    request: (signal) =>
+      new Promise((resolve, reject) => {
+        pending.push({ resolve, reject, signal })
+      }),
+  })
   const old = model.start()
   const latest = model.refresh()
   pending[1].resolve(receipt)
@@ -77,10 +109,12 @@ test('newer manual refresh wins even if an older failure arrives later', async t
   assert.equal(pending[0].signal.aborted, true)
 })
 
-test('polling notices background changes and stops after logout', async t => {
+test('polling notices background changes and stops after logout', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let calls = 0
-  const model = monitor(t, { request: async () => ++calls === 1 ? receipt : { ...receipt, revision: '9007199254740994' } })
+  const model = monitor(t, {
+    request: async () => (++calls === 1 ? receipt : { ...receipt, revision: '9007199254740994' }),
+  })
   await model.start()
   t.mock.timers.tick(5000)
   await settle()
@@ -93,22 +127,39 @@ test('polling notices background changes and stops after logout', async t => {
   assert.equal(model.state.value.status, 'checking')
 })
 
-test('authorization loss is reported independently and can stop status polling', async t => {
+test('authorization loss is reported independently and can stop status polling', async (t) => {
   let calls = 0
   let denied
   let model
-  model = monitor(t, { request: async () => { calls++; throw new ApiError(403, 'ADMIN_REQUIRED', '需要管理员权限') }, onUnauthorized: error => { denied = error; model.stop() } })
+  model = monitor(t, {
+    request: async () => {
+      calls++
+      throw new ApiError(403, 'ADMIN_REQUIRED', '需要管理员权限')
+    },
+    onUnauthorized: (error) => {
+      denied = error
+      model.stop()
+    },
+  })
   await model.start()
   assert.equal(denied.status, 403)
   assert.equal(calls, 1)
   assert.equal(model.loading.value, false)
 })
 
-test('leaving the page aborts requests and ignores late results', async t => {
+test('leaving the page aborts requests and ignores late results', async (t) => {
   let resolve
   let signal
   let calls = 0
-  const model = monitor(t, { request: active => { calls++; signal = active; return new Promise(done => { resolve = done }) } })
+  const model = monitor(t, {
+    request: (active) => {
+      calls++
+      signal = active
+      return new Promise((done) => {
+        resolve = done
+      })
+    },
+  })
   const active = model.start()
   model.scope.stop()
   assert.equal(signal.aborted, true)
