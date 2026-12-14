@@ -16,21 +16,32 @@ ${body}`
 
 test('reads the four migrated posts and preserves their URLs and dates', () => {
   const directory = new URL('../src/content/posts/', import.meta.url)
-  const posts = loadPosts(Object.fromEntries(readdirSync(directory).filter(name => name.endsWith('.md'))
-    .map(name => [name, readFileSync(new URL(name, directory), 'utf8')])))
-  for (const [slug, date] of Object.entries({ building: '2026.09.16', components: '2026.09.14', 'slow-days': '2026.09.12', listening: '2026.09.10' })) {
-    const post = posts.find(post => post.slug === slug)
+  const posts = loadPosts(
+    Object.fromEntries(
+      readdirSync(directory)
+        .filter((name) => name.endsWith('.md'))
+        .map((name) => [name, readFileSync(new URL(name, directory), 'utf8')]),
+    ),
+  )
+  for (const [slug, date] of Object.entries({
+    building: '2026.09.16',
+    components: '2026.09.14',
+    'slow-days': '2026.09.12',
+    listening: '2026.09.10',
+  })) {
+    const post = posts.find((post) => post.slug === slug)
     assert.equal(post?.id, slug)
     assert.equal(post?.date, date)
     assert.match(post.html, /<h2>/)
   }
-  assert.ok(posts.find(post => post.slug === 'components').searchText.includes('update:visible'))
+  assert.ok(posts.find((post) => post.slug === 'components').searchText.includes('update:visible'))
 })
 
 test('renders Markdown and indexes body, summary, category and tags', () => {
   const [post] = loadPosts({ 'test.md': article() })
   assert.match(post.html, /<strong>加粗<\/strong>/)
-  for (const query of ['正文关键词', '文章摘要', '新分类', 'vue', 'code']) assert.ok(post.searchText.includes(query))
+  for (const query of ['正文关键词', '文章摘要', '新分类', 'vue', 'code'])
+    assert.ok(post.searchText.includes(query))
   assert.equal(post.published, '2026-09-21')
 })
 
@@ -40,7 +51,10 @@ test('sorts by date descending, then slug for stable ties; accepts CRLF', () => 
     'z.md': article().replace('test-post', 'z').replaceAll('\n', '\r\n'),
     'a.md': article().replace('test-post', 'a'),
   })
-  assert.deepEqual(posts.map(post => post.slug), ['a', 'z', 'old'])
+  assert.deepEqual(
+    posts.map((post) => post.slug),
+    ['a', 'z', 'old'],
+  )
 })
 
 test('rejects invalid metadata with the source filename', () => {
@@ -53,12 +67,18 @@ test('rejects invalid metadata with the source filename', () => {
     article().replace('[Vue, 写作]', 'Vue'),
     article('title: duplicate\n'),
     article('', ''),
-  ]) assert.throws(() => loadPosts({ 'invalid.md': source }), /invalid\.md/)
+  ])
+    assert.throws(() => loadPosts({ 'invalid.md': source }), /invalid\.md/)
   assert.throws(() => loadPosts({ 'one.md': article(), 'two.md': article() }), /slug 重复/)
 })
 
 test('does not render executable HTML or javascript links', () => {
-  const [post] = loadPosts({ 'test.md': article('', '<script>alert(1)</script>\n\n[x](javascript:alert(1))\n\n[正常链接](https://example.com)') })
+  const [post] = loadPosts({
+    'test.md': article(
+      '',
+      '<script>alert(1)</script>\n\n[x](javascript:alert(1))\n\n[正常链接](https://example.com)',
+    ),
+  })
   assert.ok(!post.html.includes('<script>'))
   assert.ok(!post.html.includes('href="javascript:'))
   assert.match(post.html, /href="https:\/\/example.com"/)
