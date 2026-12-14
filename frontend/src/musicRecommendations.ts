@@ -6,7 +6,7 @@ export interface RecommendationTrack extends PlatformTrack {
 }
 
 export interface DailyRecommendations {
-  readiness?:'ready'|'waiting_candidates'
+  readiness?: 'ready' | 'waiting_candidates'
   date: string
   timezone: 'Asia/Shanghai'
   items: RecommendationTrack[]
@@ -41,9 +41,15 @@ function officialUrl(value: unknown, provider: RecommendationTrack['platform'], 
 export function parseRecommendations(payload: unknown): DailyRecommendations {
   const data = record(record(payload).data)
   const date = requiredString(data.date)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
-      new Date(date).toISOString().slice(0, 10) !== date || data.timezone !== 'Asia/Shanghai' ||
-      !['ready','waiting_candidates'].includes(String(data.status)) || !Array.isArray(data.items) || (data.status==='waiting_candidates'&&data.items.length>0)) {
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    !Number.isFinite(Date.parse(date)) ||
+    new Date(date).toISOString().slice(0, 10) !== date ||
+    data.timezone !== 'Asia/Shanghai' ||
+    !['ready', 'waiting_candidates'].includes(String(data.status)) ||
+    !Array.isArray(data.items) ||
+    (data.status === 'waiting_candidates' && data.items.length > 0)
+  ) {
     throw new Error('推荐快照尚未就绪或格式不正确。')
   }
   const ids = new Set<string>()
@@ -69,7 +75,10 @@ export function parseRecommendations(payload: unknown): DailyRecommendations {
 
 export async function fetchRecommendations(signal: AbortSignal): Promise<DailyRecommendations> {
   const response = await fetch('/api/v1/music/recommendations/today', {
-    method: 'GET', headers: { Accept: 'application/json' }, cache: 'no-store', signal,
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+    signal,
   })
   if (!response.ok) throw new Error(`推荐服务暂不可用（HTTP ${response.status}）。`)
   return parseRecommendations(await response.json())

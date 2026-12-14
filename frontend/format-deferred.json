@@ -13,14 +13,6 @@
     ]
   },
   {
-    "batch": "曲库数据",
-    "reason": "随收藏、推荐和跨日刷新用例单独审查",
-    "files": [
-      "src/musicDaily.ts",
-      "src/musicRecommendations.ts"
-    ]
-  },
-  {
     "batch": "阅读与动效",
     "reason": "按页面核对渲染空白、键盘焦点和动效偏好",
     "files": [
