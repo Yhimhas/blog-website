@@ -14,7 +14,7 @@ const draft = {
   updated: '2026-12-13T03:00:00.000Z',
 }
 
-async function open(page: Page, raw: string, denied: 'read' | 'write' | null = null) {
+async function open(page: Page, raw?: string, denied: 'read' | 'write' | null = null) {
   const writes: string[] = []
   await page.route('**/api/v1/**', (route) => {
     if (route.request().method() !== 'GET') writes.push(route.request().url())
@@ -27,7 +27,7 @@ async function open(page: Page, raw: string, denied: 'read' | 'write' | null = n
   await page.addInitScript(
     ({ key, raw, denied }) => {
       sessionStorage.setItem('yhimhas:intro:v1', 'seen')
-      localStorage.setItem(key, raw)
+      if (raw !== undefined) localStorage.setItem(key, raw)
       const get = Storage.prototype.getItem,
         set = Storage.prototype.setItem
       Storage.prototype.getItem = function (k) {
@@ -132,3 +132,65 @@ for (const [scenario, raw] of [
     expect(writes).toEqual([])
   })
 }
+
+async function stored(page: Page): Promise<(typeof draft)[]> {
+  return page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), key)
+}
+
+test('两个标签页分别保存草稿时合并最新列表', async ({ page, context }) => {
+  const other = await context.newPage()
+  await open(page, '[]')
+  await open(other)
+  for (const [tab, title] of [
+    [page, '甲'],
+    [other, '乙'],
+  ] as const) {
+    await tab.getByRole('button', { name: /新建草稿/ }).click()
+    await tab.getByLabel('文章标题').fill(title)
+  }
+  await Promise.all([page, other].map((tab) => tab.getByRole('button', { name: '保存草稿' }).click()))
+  for (const tab of [page, other]) await expect(tab.getByText(/已保存到此浏览器/)).toBeVisible()
+  expect((await stored(page)).map((item) => item.title).sort()).toEqual(['乙', '甲'])
+  await expect(page.getByLabel('编辑草稿：乙')).toBeVisible()
+  await expect(other.getByLabel('编辑草稿：甲')).toBeVisible()
+  await page.getByLabel('文章标题').fill('甲二稿')
+  await other.getByLabel('文章标题').fill('乙二稿')
+  await page.getByRole('button', { name: '保存草稿' }).click()
+  await expect(page.getByLabel('编辑草稿：甲二稿')).toBeVisible()
+  await other.getByRole('button', { name: '保存草稿' }).click()
+  await expect(page.getByLabel('编辑草稿：乙二稿')).toBeVisible()
+  expect((await stored(page)).map((item) => item.title).sort()).toEqual(['乙二稿', '甲二稿'])
+})
+
+test('两个标签页修改同一草稿时保留先保存的版本和本页输入，允许另存副本', async ({ page, context }) => {
+  const other = await context.newPage()
+  await open(page, JSON.stringify([draft]))
+  await open(other)
+  await editOld(page)
+  await editOld(other)
+  await page.getByLabel('文章标题').fill('先保存')
+  await page.getByRole('button', { name: '保存草稿' }).click()
+  await expect(page.getByText(/已保存到此浏览器/)).toBeVisible()
+  const first = await stored(page)
+  await other.getByRole('button', { name: '保存草稿' }).click()
+  await expect(other.getByText(/其他标签页/)).toBeVisible()
+  await other.getByRole('button', { name: /新建草稿/ }).click()
+  await other.getByRole('link', { name: /查看博客/ }).click()
+  await expect(other).toHaveURL(/admin\/local$/)
+  await expect(other.getByLabel('文章标题')).toHaveValue('改稿')
+  await expect(other.getByText(/● 尚未保存/)).toBeVisible()
+  expect(
+    await other.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))),
+  ).toBe(false)
+  expect(await stored(other)).toEqual(first)
+  await other.getByRole('button', { name: '另存为新草稿' }).click()
+  await expect(other.getByText(/✓ 已保存或导出/)).toBeVisible()
+  const [copy, original] = await stored(page)
+  expect(original).toEqual(first[0])
+  expect(copy.id).not.toBe(draft.id)
+  expect(copy.title).toBe('改稿')
+  await other.getByLabel('文章标题').fill('副本二稿')
+  await other.getByRole('button', { name: '保存草稿' }).click()
+  await expect(other.getByLabel('编辑草稿：副本二稿')).toBeVisible()
+  expect(await stored(page)).toEqual([{ ...copy, title: '副本二稿', updated: expect.any(String) }, original])
+})

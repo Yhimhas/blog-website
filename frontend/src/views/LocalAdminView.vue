@@ -3,18 +3,32 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { onBeforeRouteLeave, RouterLink } from 'vue-router'
 import { FieldDialog, TechButton, TechTabs } from '@field-lab/vue'
 import MarkdownIt from 'markdown-it'
-import { openDraftStore, type Draft } from '../localDraftStore'
+import { draftStorageKey, openDraftStore, sameDraft, type Draft } from '../localDraftStore'
 import { posts, categories } from '../content'
 import { draftMarkdown } from '../draftMarkdown'
 
 const drafts = ref<Draft[]>([])
 const status = ref('草稿仅保存在此浏览器，不会发布到网站。')
+const readError = '无法读取本地草稿。为保护已有数据，本次不会覆盖存储；可编辑并导出 Markdown。'
 let store: ReturnType<typeof openDraftStore> | undefined
+function refreshDrafts() {
+  if (!store) return
+  try {
+    drafts.value = store.read()
+  } catch {
+    store = undefined
+    status.value = readError
+  }
+}
 try {
-  store = openDraftStore(localStorage)
-  drafts.value = store.drafts
+  store = openDraftStore(localStorage, navigator.locks)
+  refreshDrafts()
 } catch {
-  status.value = '无法读取本地草稿。为保护已有数据，本次不会覆盖存储；可编辑并导出 Markdown。'
+  status.value = readError
+}
+
+function syncDrafts(event: StorageEvent) {
+  if (event.key === draftStorageKey || event.key === null) refreshDrafts()
 }
 const tab = ref('published')
 const tabs = computed(() => [
@@ -58,6 +72,10 @@ const editor = reactive<Draft>(emptyDraft())
 const editing = ref(false)
 const titleInput = ref<HTMLInputElement>()
 const dirty = ref(false)
+const saving = ref(false)
+const original = ref<Draft>()
+const latest = computed(() => drafts.value.find((d) => d.id === editor.id))
+const conflict = computed(() => editing.value && !sameDraft(original.value, latest.value))
 const preview = ref(false)
 const markdown = new MarkdownIt({ html: false })
 const previewHtml = computed(() => markdown.render(editor.body))
@@ -68,27 +86,57 @@ watch(
   },
   { flush: 'sync' },
 )
-function save(): boolean {
-  if (!editing.value || !dirty.value) return true
+async function save(asCopy = false): Promise<boolean> {
+  if (saving.value) return false
+  if (!editing.value || (!dirty.value && !asCopy)) return true
   if (!store) {
     status.value = '本地存储不可用，请先导出当前草稿。'
     return false
   }
+  if (!navigator.locks) {
+    status.value = '当前浏览器无法协调多个标签页的写入，请导出 Markdown。'
+    return false
+  }
+  saving.value = true
+  const snapshot = { ...editor }
   try {
-    drafts.value = store.save(editor)
-    dirty.value = false
-    status.value = `已保存到此浏览器 · ${new Date().toLocaleTimeString('zh-CN')}`
-    return true
+    const result = await store.save(
+      asCopy ? { ...snapshot, id: crypto.randomUUID() } : snapshot,
+      asCopy ? undefined : original.value,
+    )
+    drafts.value = result.drafts
+    if (!result.saved) {
+      status.value = '保存冲突，当前输入已保留。'
+      return false
+    }
+    const changed = !sameDraft(editor, snapshot)
+    original.value = result.saved
+    editor.id = result.saved.id
+    editor.updated = result.saved.updated
+    dirty.value = changed
+    status.value = changed
+      ? '已保存之前的内容，后续输入仍需保存。'
+      : `已保存到此浏览器 · ${new Date().toLocaleTimeString('zh-CN')}`
+    return !changed
   } catch {
     status.value = '保存失败，浏览器存储可能已满或被禁用。请导出当前草稿。'
     return false
+  } finally {
+    saving.value = false
   }
 }
-function openDraft(draft?: Draft) {
-  if (dirty.value && !save()) return
-  Object.assign(editor, draft ?? emptyDraft())
+async function openDraft(draft?: Draft) {
+  if (saving.value || (dirty.value && !(await save()))) return
+  refreshDrafts()
+  const current = draft && drafts.value.find((item) => item.id === draft.id)
+  if (draft && !current) {
+    status.value = '该草稿已不存在，请重新选择。'
+    return
+  }
+  original.value = current
+  Object.assign(editor, current ?? emptyDraft())
   editing.value = true
-  dirty.value = !draft
+  dirty.value = !current
   tab.value = 'drafts'
   void nextTick(() => titleInput.value?.focus())
 }
@@ -110,13 +158,22 @@ function exportDraft() {
   dirty.value = false
   status.value = '已发起 Markdown 下载。放入文章目录并重新构建部署后，网站才会更新。'
 }
-onBeforeRouteLeave(() => !dirty.value || save())
-// Protect unsaved edits when the tab is closed, including storage failure cases.
+onBeforeRouteLeave(() => save())
+// beforeunload cannot wait for a Web Lock. Never write an unlocked snapshot here.
 function beforeUnload(event: BeforeUnloadEvent) {
-  if (dirty.value && !save()) event.preventDefault()
+  if (dirty.value || saving.value) {
+    event.preventDefault()
+    event.returnValue = true
+  }
 }
-onMounted(() => window.addEventListener('beforeunload', beforeUnload))
-onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
+onMounted(() => {
+  window.addEventListener('beforeunload', beforeUnload)
+  window.addEventListener('storage', syncDrafts)
+})
+onUnmounted(() => {
+  window.removeEventListener('beforeunload', beforeUnload)
+  window.removeEventListener('storage', syncDrafts)
+})
 </script>
 
 <template>
@@ -226,7 +283,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
           </li>
           <li>
             <strong>保存与预览</strong>
-            <p>本地草稿支持继续编辑，离开页面时尝试保存。</p>
+            <p>站内切换时尝试保存。刷新或关闭标签页前，请先保存或导出。</p>
           </li>
           <li>
             <strong>导出并发布</strong>
@@ -244,7 +301,13 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
         <h2 id="editor-title">草稿编辑器</h2>
         <span>{{ dirty ? '● 尚未保存' : '✓ 已保存或导出' }}</span>
       </div>
-      <form @submit.prevent="save">
+      <div v-if="conflict" class="admin-feedback" role="alert">
+        <p>其他标签页已修改或移除此草稿。本页内容已保留，可另存为新草稿或导出 Markdown。</p>
+        <TechButton :disabled="saving" variant="outline" :arrow="false" @click="save(true)"
+          >另存为新草稿</TechButton
+        >
+      </div>
+      <form @submit.prevent="save()">
         <div class="editor-fields">
           <label class="editor-wide"
             >文章标题<input
@@ -276,8 +339,8 @@ onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
         <div class="editor-actions">
           <span>{{ editor.body.length }} 字符 · 草稿可保存未完成内容</span
           ><TechButton variant="outline" :arrow="false" @click="preview = true">预览</TechButton
-          ><TechButton type="submit" variant="solid" :arrow="false">保存草稿</TechButton
-          ><TechButton variant="accent" @click="exportDraft">导出 Markdown</TechButton>
+          ><TechButton :disabled="saving" type="submit" variant="solid" :arrow="false">保存草稿</TechButton
+          ><TechButton :disabled="saving" variant="accent" @click="exportDraft">导出 Markdown</TechButton>
         </div>
       </form>
     </section>
