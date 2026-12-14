@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { musicAdminApi, type AdminMusicSource } from './musicAdminApi.ts'
 export function useMusicSourceEditor(act: (fn: () => Promise<unknown>, message: string) => Promise<void>) {
-  const editing = ref<{ id: string; version: number; displayName: string; minutes: number } | null>(null)
+  const editing = ref<{ id: string; version: number; displayName: string; minutes: number | '' } | null>(null)
   function edit(s: AdminMusicSource) {
     editing.value = {
       id: s.id,
@@ -12,7 +12,7 @@ export function useMusicSourceEditor(act: (fn: () => Promise<unknown>, message: 
   }
   async function save() {
     const d = editing.value
-    if (!d) return
+    if (!d || d.minutes === '') return
     const { displayName, minutes } = d
     await act(async () => {
       await musicAdminApi.patch(d.id, {
