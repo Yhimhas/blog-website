@@ -1,17 +1,5 @@
 [
   {
-    "batch": "阅读与动效",
-    "reason": "按页面核对渲染空白、键盘焦点和动效偏好",
-    "files": [
-      "src/components/EntryIntro.vue",
-      "src/components/SiteIcon.vue",
-      "src/components/introduction.vue",
-      "src/views/AboutView.vue",
-      "src/views/HomeView.vue",
-      "src/views/NotFoundView.vue"
-    ]
-  },
-  {
     "batch": "行为测试",
     "reason": "按测试套件拆分排版并核对发现数量和断言",
     "files": [
