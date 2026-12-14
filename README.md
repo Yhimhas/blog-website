@@ -12,7 +12,7 @@
 
 - [工程质量提升技术方案](docs/engineering-quality-improvement-20261213.md)涵盖发布可靠性、接口契约、数据一致性、性能和自动化验收，按优先级列出实施任务。
 - [前端代码规范渐进改进方案](docs/frontend-code-quality-20261213.md)以播放器为例，说明如何分批扩大 ESLint 与 Prettier 的检查范围并验证行为。
-- [前端剩余文件规范化与管理页可维护性改进方案](docs/frontend-format-and-admin-maintainability-20261213.md)列出 56 个暂缓文件的迁移顺序，以及文章、音乐和本地草稿管理页的拆分与回归要求。
+- [前端剩余文件规范化与管理页可维护性改进方案](docs/frontend-format-and-admin-maintainability-20261213.md)记录 56 个暂缓文件的迁移结果，以及文章、音乐和本地草稿管理页的拆分与回归验收。
 - [歌单自动同步原方案](docs/music-sync-and-feature-roadmap-20261004.md)与[音乐和阅读功能实施记录](docs/music-roadmap-implementation-20261004.md)。
 - [Docker 部署与回退手册](docs/docker-deployment.md)与[本次部署验收](docs/docker-deployment-validation-20261003.md)：当前 Tailscale HTTPS 入口、自启、备份和回退。
 - [前端 README](frontend/README.md)：开发启动、页面行为与构建。

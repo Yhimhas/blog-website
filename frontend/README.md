@@ -10,9 +10,9 @@
 
 - [ESLint](eslint.config.js) 对 TS 和 Vue 脚本启用 TypeScript 规则，Vue 模板仍由 Vue 解析器检查。JS 文件按浏览器或 Node.js 环境检查全局变量。
 - [格式检查](scripts/check-format.mjs) 从 Git 获取已跟踪文件和未被忽略的新文件，按目录和扩展名报告数量。为兼容 Windows，比较前在内存中将 CRLF 归一为 LF，不写回源码。
-- 新文件默认受检。旧文件按[暂缓清单](format-deferred.json)逐批迁移。用 `pnpm exec prettier --write 文件路径` 只排版当前批次，移除对应清单条目并复跑检查。不存在、重复或已符合规范的条目会导致检查失败。暂缓排版不影响 lint。
+- 新文件默认受检。原有 56 个文件均已完成排版，[暂缓清单](format-deferred.json) 保持为空。局部修正使用 `pnpm exec prettier --write 文件路径`，再执行 `pnpm run format:check` 核对结果。
 
-行为验证范围和本地结果见[前端检查扩展记录](../docs/quality-validation-20261213.md#前端检查扩展)。
+管理页变更还需运行 `pnpm run test:blog` 和 `pnpm run test:e2e`。音乐管理补跑 `pnpm run test:music`，本地草稿补跑 `pnpm run test:content`。详见[管理页改进与验收记录](../docs/frontend-format-and-admin-maintainability-20261213.md#5-实施与验证记录)。
 
 ## 每日推荐 API
 
