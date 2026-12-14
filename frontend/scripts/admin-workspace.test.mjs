@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { useAdminPostList } from '../src/useAdminPostList.ts'
 import { createAdminBackup } from '../src/adminBackup.ts'
 
 test('backup captures only editor fields, preserving versions, partial input and independent copies', () => {
@@ -32,4 +33,33 @@ test('backup captures only editor fields, preserving versions, partial input and
     tags: [entry],
     categories: [],
   })
+})
+
+test('changing status resets pagination and disappearing last page triggers just one correction', async (t) => {
+  const calls = []
+  const totals = [41, 41, 22, 22, 0]
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    calls.push(url)
+    return Response.json({
+      data: [{ title: 'result ' + calls.length }],
+      pagination: { total: totals.shift() },
+    })
+  })
+  const list = useAdminPostList()
+  await list.refreshList()
+  await list.changePage(3)
+  await list.refreshList()
+  assert.equal(list.page.value, 2)
+  assert.equal(list.total.value, 22)
+  assert.equal(list.posts.value[0].title, 'result 4')
+  await list.filterPosts('draft')
+  assert.equal(list.page.value, 1)
+  assert.equal(list.statusFilter.value, 'draft')
+  assert.deepEqual(calls, [
+    '/api/v1/admin/posts?page=1&pageSize=20',
+    '/api/v1/admin/posts?page=3&pageSize=20',
+    '/api/v1/admin/posts?page=3&pageSize=20',
+    '/api/v1/admin/posts?page=2&pageSize=20',
+    '/api/v1/admin/posts?page=1&pageSize=20&status=draft',
+  ])
 })

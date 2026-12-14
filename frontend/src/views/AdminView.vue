@@ -8,6 +8,7 @@ import { useSeoPublication } from '../useSeoPublication'
 import SeoPublicationStatus from '../components/SeoPublicationStatus.vue'
 
 import { createAdminBackup } from '../adminBackup'
+import { useAdminPostList } from '../useAdminPostList'
 import { useArticleEditor } from '../useArticleEditor'
 import { useTermEditor } from '../useTermEditor'
 
@@ -29,12 +30,10 @@ const password = ref('')
 const error = ref('')
 const notice = ref('')
 const conflict = ref(false)
-const posts = ref<AdminPost[]>([])
+const postList = useAdminPostList()
+const { posts, page, total, statusFilter, refreshList } = postList
 const categories = ref<Term[]>([])
 const tags = ref<Term[]>([])
-const page = ref(1)
-const statusFilter = ref<AdminPost['status'] | ''>('')
-const total = ref(0)
 const articleEditor = useArticleEditor(authenticated, busy, conflict, handleError)
 const { selected, editing, blank, form, dirty, autoSaveEnabled, autoSaveMessage, autoSaving, fill } =
   articleEditor
@@ -110,16 +109,6 @@ async function run(action: () => Promise<void>, scope: 'post' | 'term' = 'post')
   } finally {
     busy.value = false
   }
-}
-async function refreshList() {
-  let result = await blogApi.adminPosts(page.value, statusFilter.value)
-  const lastPage = Math.max(1, Math.ceil(result.pagination.total / 20))
-  if (page.value > lastPage) {
-    page.value = lastPage
-    result = await blogApi.adminPosts(page.value, statusFilter.value)
-  }
-  posts.value = result.data
-  total.value = result.pagination.total
 }
 async function loadWorkspace() {
   const [cats, terms] = await Promise.all([blogApi.terms('categories'), blogApi.terms('tags')])
@@ -270,11 +259,7 @@ async function archive() {
 }
 async function filterPosts(event: Event) {
   const value = (event.target as HTMLSelectElement).value as typeof statusFilter.value
-  await run(async () => {
-    statusFilter.value = value
-    page.value = 1
-    await refreshList()
-  })
+  await run(() => postList.filterPosts(value))
 }
 async function saveTerm() {
   await run(async () => {
@@ -315,11 +300,8 @@ async function deleteTerm(term: Term) {
     await loadWorkspace()
   }, 'term')
 }
-async function changePage(value: number) {
-  await run(async () => {
-    page.value = value
-    await refreshList()
-  })
+function changePage(value: number) {
+  return run(() => postList.changePage(value))
 }
 async function logout() {
   if (!allowedToLeave()) return
