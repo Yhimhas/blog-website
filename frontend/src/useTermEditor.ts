@@ -3,7 +3,6 @@ import type { Term, TermKind } from './blogApi.ts'
 
 export function useTermEditor(categories: Ref<Term[]>, tags: Ref<Term[]>, busy: Ref<boolean>) {
   const termKind = ref<TermKind>('categories')
-  const termPanel = ref<HTMLDetailsElement>()
   const termEditing = ref(false)
   const termId = ref<string>()
   const termForm = reactive({ name: '', slug: '' })
@@ -20,19 +19,12 @@ export function useTermEditor(categories: Ref<Term[]>, tags: Ref<Term[]>, busy: 
     termSnapshot.value = JSON.stringify(termForm)
     termEditing.value = true
   }
-  function openTermManager() {
-    if (!termPanel.value) return
-    termPanel.value.open = true
-    termPanel.value.scrollIntoView({ block: 'start' })
-    termPanel.value.querySelector('summary')?.focus()
-  }
   function cancelTerm() {
     if (termDirty.value && !window.confirm('确定放弃尚未保存的分类标签修改吗？')) return
     termEditing.value = false
   }
   return {
     termKind,
-    termPanel,
     termEditing,
     termId,
     termForm,
@@ -41,7 +33,6 @@ export function useTermEditor(categories: Ref<Term[]>, tags: Ref<Term[]>, busy: 
     termItems,
     termLabel,
     editTerm,
-    openTermManager,
     cancelTerm,
   }
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import AdminTermPanel from '../components/AdminTermPanel.vue'
+import { useTemplateRef, computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, RouterLink, useRouter } from 'vue-router'
 import { ApiError, blogApi, type AdminPost, type Term } from '../blogApi'
 import { renderMarkdown } from '../markdown'
@@ -12,6 +13,7 @@ import { useAdminPostList } from '../useAdminPostList'
 import { useArticleEditor } from '../useArticleEditor'
 import { useTermEditor } from '../useTermEditor'
 
+const termPanel = useTemplateRef<InstanceType<typeof AdminTermPanel>>('termPanel')
 const checking = ref(true)
 const router = useRouter()
 const authenticated = ref(false)
@@ -39,7 +41,6 @@ const { selected, editing, blank, form, dirty, autoSaveEnabled, autoSaveMessage,
   articleEditor
 const {
   termKind,
-  termPanel,
   termEditing,
   termId,
   termForm,
@@ -48,7 +49,6 @@ const {
   termItems,
   termLabel,
   editTerm,
-  openTermManager,
   cancelTerm,
 } = useTermEditor(categories, tags, busy)
 const preview = computed(() => renderMarkdown(form.contentMarkdown))
@@ -351,7 +351,7 @@ async function logout() {
     <template v-if="!checking && (authenticated || editing || termEditing)">
       <div v-if="authenticated" class="admin-actions">
         <button :disabled="busy" @click="newPost">新建文章</button
-        ><button @click="openTermManager">分类与标签管理</button
+        ><button @click="termPanel?.open()">分类与标签管理</button
         ><button :disabled="busy" @click="run(loadWorkspace)">刷新列表与分类</button
         ><button :disabled="busy" @click="logout">退出登录</button>
       </div>
@@ -491,56 +491,25 @@ async function logout() {
         </form>
         <p v-else>选择文章继续编辑，或新建一篇草稿。</p>
       </div>
-      <details
-        v-show="authenticated || termEditing"
+      <AdminTermPanel
         ref="termPanel"
-        class="term-manager"
-        :open="(!authenticated && termEditing) || undefined"
-      >
-        <summary>分类与标签管理 · {{ categories.length }} 个分类 / {{ tags.length }} 个标签</summary>
-        <p>
-          名称和 slug 的修改会立即影响公开分类标签；修改 slug
-          后原筛选链接将不再匹配。已被文章或修订草稿使用的项目不能删除。
-        </p>
-        <div v-if="authenticated" class="admin-actions">
-          <button
-            :disabled="busy"
-            :aria-pressed="termKind === 'categories'"
-            @click="editTerm(undefined, 'categories')"
-          >
-            管理分类</button
-          ><button :disabled="busy" :aria-pressed="termKind === 'tags'" @click="editTerm(undefined, 'tags')">
-            管理标签</button
-          ><button :disabled="busy" @click="editTerm()">新增{{ termLabel }}</button>
-        </div>
-        <ul v-if="authenticated" class="term-list">
-          <li v-for="term in termItems" :key="term.id">
-            <span
-              ><strong>{{ term.name }}</strong> <small>{{ term.slug }}</small></span
-            ><button :disabled="busy" @click="editTerm(term)">编辑</button
-            ><button :disabled="busy" @click="deleteTerm(term)">删除</button>
-          </li>
-        </ul>
-        <p v-if="authenticated && !termItems.length">暂无{{ termLabel }}。</p>
-        <form v-if="termEditing" @submit.prevent="saveTerm">
-          <fieldset :disabled="busy">
-            <legend>{{ termId ? '编辑' : '新增' }}{{ termLabel }}{{ termDirty ? ' · 未保存' : '' }}</legend>
-            <label>名称<input v-model="termForm.name" required maxlength="160" /></label>
-            <label
-              >slug<input
-                v-model="termForm.slug"
-                required
-                maxlength="100"
-                pattern="[a-z0-9]+(-[a-z0-9]+)*"
-                placeholder="development"
-            /></label>
-            <div class="admin-actions">
-              <button type="submit" :disabled="!authenticated">保存{{ termLabel }}</button
-              ><button type="button" @click="cancelTerm">取消编辑</button>
-            </div>
-          </fieldset>
-        </form>
-      </details>
+        :authenticated="authenticated"
+        :busy="busy"
+        :category-count="categories.length"
+        :tag-count="tags.length"
+        :term-kind="termKind"
+        :term-items="termItems"
+        :term-label="termLabel"
+        :term-dirty="termDirty"
+        :term-editing="termEditing"
+        :term-id="termId"
+        v-model:name="termForm.name"
+        v-model:slug="termForm.slug"
+        @edit="editTerm"
+        @save="saveTerm"
+        @cancel="cancelTerm"
+        @remove="deleteTerm"
+      />
     </template>
   </section>
 </template>
@@ -564,30 +533,30 @@ async function logout() {
   padding: 16px;
   margin-top: 24px;
 }
-.admin-actions {
+.admin-page :deep(.admin-actions) {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   align-items: center;
   margin: 18px 0;
 }
-.admin-page button {
+.admin-page :deep(button) {
   border: 1px solid #53594b;
   background: #d4ef37;
   color: #171a13;
   padding: 10px 16px;
   cursor: pointer;
 }
-.admin-page button:disabled {
+.admin-page :deep(button:disabled) {
   opacity: 0.5;
   cursor: not-allowed;
 }
-.admin-page label {
+.admin-page :deep(label) {
   display: grid;
   gap: 8px;
   margin-bottom: 18px;
 }
-.admin-page input:not([type='checkbox']),
+.admin-page :deep(input:not([type='checkbox'])),
 .admin-page textarea,
 .admin-page select {
   width: 100%;
@@ -601,7 +570,7 @@ async function logout() {
 .admin-page input:read-only {
   background: #eee;
 }
-.admin-page fieldset {
+.admin-page :deep(fieldset) {
   border: 0;
   padding: 0;
   min-width: 0;
@@ -652,35 +621,6 @@ small {
   overflow-wrap: anywhere;
 }
 details {
-  margin-top: 24px;
-}
-.term-manager {
-  border-top: 1px solid #777;
-  padding-top: 24px;
-}
-.term-manager summary {
-  cursor: pointer;
-  font-weight: bold;
-}
-.term-list {
-  list-style: none;
-  padding: 0;
-}
-.term-list li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid #aaa;
-}
-.term-list span {
-  flex: 1;
-  min-width: 150px;
-  overflow-wrap: anywhere;
-}
-.term-manager form {
-  max-width: 600px;
   margin-top: 24px;
 }
 @media (max-width: 760px) {
