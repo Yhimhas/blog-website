@@ -110,7 +110,32 @@ export function useArticleEditor(
     editing.value = true
     conflict.value = false
   }
+  async function saveDraft(publish: boolean) {
+    if (
+      !form.title.trim() ||
+      [...form.title].length > 160 ||
+      [...form.summary].length > 500 ||
+      !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(form.slug) ||
+      form.slug.length > 100 ||
+      new TextEncoder().encode(form.contentMarkdown).length > 200 * 1024 ||
+      (publish && !form.contentMarkdown.trim())
+    )
+      throw new Error(
+        '请检查标题、slug 和正文：标题最多 160 字，摘要最多 500 字，正文最多 200 KiB；发布时正文不能为空。',
+      )
+    if (conflict.value && selected.value) throw new Error('请先处理版本冲突，再保存。')
+    const current = selected.value
+    if (current && !dirty.value) return { post: current, saved: false }
+    const { slug, ...input } = { ...form, tagIds: [...form.tagIds] }
+    const result = current
+      ? await blogApi.update(current.id, current.version, input)
+      : await blogApi.create({ ...input, slug })
+    fill(result)
+
+    return { post: result, saved: true }
+  }
   return {
+    saveDraft,
     selected,
     editing,
     blank,

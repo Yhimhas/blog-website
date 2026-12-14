@@ -202,40 +202,25 @@ async function reload() {
   const id = selected.value.id
   await run(async () => fill(await blogApi.adminPost(id)))
 }
+function finishPublication(post: AdminPost, message: string) {
+  fill(post)
+  notice.value = message
+  staticPages.markPending()
+  void staticPages.refresh()
+}
 async function save(publish = false) {
   if (busy.value || autoSaving.value) return
   if (publish && !window.confirm('确认发布当前编辑内容？正文、摘要、分类和标签将公开可见。')) return
   await run(async () => {
-    if (
-      !form.title.trim() ||
-      [...form.title].length > 160 ||
-      [...form.summary].length > 500 ||
-      !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(form.slug) ||
-      form.slug.length > 100 ||
-      new TextEncoder().encode(form.contentMarkdown).length > 200 * 1024 ||
-      (publish && !form.contentMarkdown.trim())
-    )
-      throw new Error(
-        '请检查标题、slug 和正文：标题最多 160 字，摘要最多 500 字，正文最多 200 KiB；发布时正文不能为空。',
-      )
-    if (conflict.value && selected.value) throw new Error('请先处理版本冲突，再保存。')
-    let result = selected.value
-    if (!result || dirty.value) {
-      const { slug, ...input } = { ...form, tagIds: [...form.tagIds] }
-      result = result
-        ? await blogApi.update(result.id, result.version, input)
-        : await blogApi.create({ ...input, slug })
-      fill(result)
-      notice.value = result.revision
-        ? '修订草稿已保存，公开内容未改变。审核预览后可确认发布。'
-        : '文章已保存。'
+    const { post, saved } = await articleEditor.saveDraft(publish)
+    if (saved) {
+      notice.value = post.revision ? '修订草稿已保存，公开内容未改变。审核预览后可确认发布。' : '文章已保存。'
     }
     if (publish) {
-      result = await blogApi.publish(result.id, result.version)
-      fill(result)
-      notice.value = '文章已发布到数据库，静态页面更新情况请查看下方状态。'
-      staticPages.markPending()
-      void staticPages.refresh()
+      finishPublication(
+        await blogApi.publish(post.id, post.version),
+        '文章已发布到数据库，静态页面更新情况请查看下方状态。',
+      )
     }
     await refreshList()
   })
@@ -250,10 +235,10 @@ async function archive() {
   )
     return
   await run(async () => {
-    fill(await blogApi.archive(post.id, post.version))
-    notice.value = '文章已归档，公开 API 已隐藏；旧静态页面是否撤回请查看下方状态。'
-    staticPages.markPending()
-    void staticPages.refresh()
+    finishPublication(
+      await blogApi.archive(post.id, post.version),
+      '文章已归档，公开 API 已隐藏；旧静态页面是否撤回请查看下方状态。',
+    )
     await refreshList()
   })
 }
