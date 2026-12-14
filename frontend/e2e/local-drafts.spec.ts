@@ -194,3 +194,68 @@ test('两个标签页修改同一草稿时保留先保存的版本和本页输�
   await expect(other.getByLabel('编辑草稿：副本二稿')).toBeVisible()
   expect(await stored(page)).toEqual([{ ...copy, title: '副本二稿', updated: expect.any(String) }, original])
 })
+
+test('等待写锁时继续输入，保存只确认提交时的快照，关闭页面不会绕过锁', async ({ page, context }) => {
+  const other = await context.newPage()
+  await open(page, JSON.stringify([draft]))
+  await open(other)
+  await editOld(page)
+  await other.evaluate(
+    (key) =>
+      new Promise<void>((acquired) => {
+        void navigator.locks.request(
+          key,
+          () =>
+            new Promise<void>((release) => {
+              window.addEventListener('release-lock', () => release(), { once: true })
+              acquired()
+            }),
+        )
+      }),
+    key,
+  )
+  try {
+    await page.getByRole('button', { name: '保存草稿' }).click()
+    await expect
+      .poll(() =>
+        page.evaluate(
+          async (key) => (await navigator.locks.query()).pending?.some((lock) => lock.name === key),
+          key,
+        ),
+      )
+      .toBe(true)
+    await page.getByLabel('文章标题').fill('等待时继续改稿')
+    expect(
+      await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))),
+    ).toBe(false)
+    expect(await stored(other)).toEqual([draft])
+  } finally {
+    await other.evaluate(() => window.dispatchEvent(new Event('release-lock')))
+  }
+  await expect(page.getByText(/后续输入仍需保存/)).toBeVisible()
+  await expect(page.getByLabel('文章标题')).toHaveValue('等待时继续改稿')
+  expect((await stored(other))[0].title).toBe('改稿')
+  await page.getByRole('link', { name: /查看博客/ }).click()
+  await expect(page).toHaveURL(/\/blog$/)
+  expect((await stored(other))[0].title).toBe('等待时继续改稿')
+})
+
+for (const [scenario, latest] of [
+  ['同时间戳但正文改变', [{ ...draft, body: '另一个页面的正文' }]],
+  ['原稿移除', []],
+] as const) {
+  test('没有收到 storage 通知时，保存仍检查最新数据 · ' + scenario, async ({ page }) => {
+    await open(page, JSON.stringify([draft]))
+    await editOld(page)
+    // Same-document writes do not dispatch a storage event to this page.
+    await page.evaluate(({ key, latest }) => localStorage.setItem(key, JSON.stringify(latest)), {
+      key,
+      latest,
+    })
+    await page.getByRole('button', { name: '保存草稿' }).click()
+    await expect(page.getByText(/保存冲突/)).toBeVisible()
+    expect(await stored(page)).toEqual(latest)
+    await download(page)
+    expect(await stored(page)).toEqual(latest)
+  })
+}
