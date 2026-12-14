@@ -20,6 +20,8 @@ export default defineConfig(({ mode }) => ({
     },
   },
   server: {
+    // Chromium holds an exclusive lock on partial downloads on Windows.
+    watch: { ignored: /[\\/]dist[\\/]e2e-\d+(?:[\\/]|$)/ },
     // Keep the browser same-origin while forwarding API calls to the Go service.
     proxy: {
       '/api/v1/music/streams': {
