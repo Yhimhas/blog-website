@@ -25,12 +25,8 @@
     "batch": "内容与 SEO 构建",
     "reason": "随内容校验和静态页面构建验证输出",
     "files": [
-      "scripts/check-content.mjs",
       "scripts/seo-build.ts",
       "scripts/sync-bilibili.mjs",
-      "src/content.ts",
-      "src/content/library.ts",
-      "src/content/posts.ts",
       "src/markdown.ts",
       "src/pageSeo.ts",
       "src/seo.ts"
