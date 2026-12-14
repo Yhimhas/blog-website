@@ -1,13 +1,5 @@
 [
   {
-    "batch": "播放与曲库组件",
-    "reason": "逐个核对按钮、队列和移动端布局",
-    "files": [
-      "src/components/MusicIcon.vue",
-      "src/components/PlaylistStatus.vue"
-    ]
-  },
-  {
     "batch": "阅读与动效",
     "reason": "按页面核对渲染空白、键盘焦点和动效偏好",
     "files": [
