@@ -22,13 +22,6 @@
     ]
   },
   {
-    "batch": "内容与 SEO 构建",
-    "reason": "随内容校验和静态页面构建验证输出",
-    "files": [
-      "scripts/sync-bilibili.mjs"
-    ]
-  },
-  {
     "batch": "行为测试",
     "reason": "按测试套件拆分排版并核对发现数量和断言",
     "files": [
