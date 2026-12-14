@@ -3,40 +3,17 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { onBeforeRouteLeave, RouterLink } from 'vue-router'
 import { FieldDialog, TechButton, TechTabs } from '@field-lab/vue'
 import MarkdownIt from 'markdown-it'
-import { stringify } from 'yaml'
+import { openDraftStore, type Draft } from '../localDraftStore'
 import { posts, categories } from '../content'
-import { loadPosts } from '../content/library'
+import { draftMarkdown } from '../draftMarkdown'
 
-type Draft = {
-  id: string
-  title: string
-  slug: string
-  published: string
-  category: string
-  summary: string
-  tags: string
-  body: string
-  updated: string
-}
-const storageKey = 'yhimhas:editor:drafts:v1'
 const drafts = ref<Draft[]>([])
 const status = ref('草稿仅保存在此浏览器，不会发布到网站。')
-const storageBlocked = ref(false)
+let store: ReturnType<typeof openDraftStore> | undefined
 try {
-  const raw = localStorage.getItem(storageKey)
-  if (raw !== null) {
-    const data: unknown = JSON.parse(raw)
-    const fields = ['id', 'title', 'slug', 'published', 'category', 'summary', 'tags', 'body', 'updated']
-    if (
-      !Array.isArray(data) ||
-      !data.every((d) => d && fields.every((k) => typeof d[k] === 'string')) ||
-      new Set(data.map((d) => d.id)).size !== data.length
-    )
-      throw new Error('invalid')
-    drafts.value = data
-  }
+  store = openDraftStore(localStorage)
+  drafts.value = store.drafts
 } catch {
-  storageBlocked.value = true
   status.value = '无法读取本地草稿。为保护已有数据，本次不会覆盖存储；可编辑并导出 Markdown。'
 }
 const tab = ref('published')
@@ -84,24 +61,6 @@ const dirty = ref(false)
 const preview = ref(false)
 const markdown = new MarkdownIt({ html: false })
 const previewHtml = computed(() => markdown.render(editor.body))
-const source = computed(
-  () =>
-    `---\n${stringify({
-      title: editor.title.trim(),
-      slug: editor.slug.trim(),
-      published: editor.published,
-      category: editor.category.trim(),
-      summary: editor.summary.trim(),
-      tags: [
-        ...new Set(
-          editor.tags
-            .split(/[,，]/)
-            .map((t) => t.trim())
-            .filter(Boolean),
-        ),
-      ],
-    })}---\n\n${editor.body.trim()}\n`,
-)
 watch(
   editor,
   () => {
@@ -111,15 +70,12 @@ watch(
 )
 function save(): boolean {
   if (!editing.value || !dirty.value) return true
-  if (storageBlocked.value) {
+  if (!store) {
     status.value = '本地存储不可用，请先导出当前草稿。'
     return false
   }
-  const draft = { ...editor, updated: new Date().toISOString() }
-  const next = [draft, ...drafts.value.filter((d) => d.id !== draft.id)]
   try {
-    localStorage.setItem(storageKey, JSON.stringify(next))
-    drafts.value = next
+    drafts.value = store.save(editor)
     dirty.value = false
     status.value = `已保存到此浏览器 · ${new Date().toLocaleTimeString('zh-CN')}`
     return true
@@ -137,15 +93,14 @@ function openDraft(draft?: Draft) {
   void nextTick(() => titleInput.value?.focus())
 }
 function exportDraft() {
+  let source: string
   try {
-    loadPosts({ 'draft.md': source.value })
-    if (posts.some((p) => p.slug === editor.slug.trim()))
-      throw new Error('slug 与已收录文章重复，请使用新的地址。')
+    source = draftMarkdown(editor, posts)
   } catch (error) {
     status.value = error instanceof Error ? error.message : '请检查文章字段。'
     return
   }
-  const blob = new Blob([source.value], { type: 'text/markdown;charset=utf-8' })
+  const blob = new Blob([source], { type: 'text/markdown;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
