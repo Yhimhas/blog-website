@@ -253,11 +253,30 @@ test('390px 键盘切换栏目，暂停定位后跨文章页保留音量和队�
   expect(sessions()).toBe(3)
 })
 
-test('来源轮询保留编辑内容，迟到的同步记录不会覆盖新选择', async ({ page }) => {
+async function adminMusicFixture(page: Page) {
   await fixture(page, 'admin')
+  const history: string[] = []
+  const patches: unknown[] = []
+  let finishSave!: () => void
+  const saving = new Promise<void>((resolve) => {
+    finishSave = resolve
+  })
+  let finishOld!: () => void
+  const old = new Promise<void>((resolve) => {
+    finishOld = resolve
+  })
+  let oldReturned!: () => void
+  const delivered = new Promise<void>((resolve) => {
+    oldReturned = resolve
+  })
   let refreshes = 0
   await page.route('**/api/v1/admin/music/**', async (route) => {
     const url = new URL(route.request().url())
+    if (route.request().method() === 'PATCH') {
+      patches.push([url.pathname, route.request().postDataJSON()])
+      await saving
+      return route.fulfill({ status: 204 })
+    }
     if (url.pathname.endsWith('/playlists')) {
       refreshes++
       return route.fulfill({
@@ -277,21 +296,80 @@ test('来源轮询保留编辑内容，迟到的同步记录不会覆盖新选�
     }
     if (url.pathname.endsWith('/status')) return route.fulfill({ json: { data: { heapBytes: 0 } } })
     const sourceId = url.searchParams.get('sourceId')
-    if (sourceId === 'one') await new Promise((resolve) => setTimeout(resolve, 400))
-    return route.fulfill({
+    const current = url.searchParams.get('page')
+    history.push([sourceId, current, url.searchParams.get('pageSize')].join('/'))
+    if (sourceId === 'one') await old
+    await route.fulfill({
       json: {
-        data: sourceId ? [{ runId: sourceId, sourceId, triggerKind: 'manual', status: 'ready' }] : [],
-        pagination: { total: 1 },
+        data: sourceId
+          ? [
+              {
+                runId: sourceId,
+                sourceId,
+                triggerKind: 'manual',
+                status: 'ready',
+                startedAt: '2026-12-13T04:10:00Z',
+              },
+            ]
+          : [],
+        pagination: { total: 11 },
       },
     })
+    if (sourceId === 'one') oldReturned()
   })
   await page.goto('/admin/music')
-  const card = page.locator('.source-card').first()
-  await card.getByText('编辑显示名与周期').click()
-  const field = card.getByLabel('显示名')
-  await field.fill('尚未保存')
-  await card.getByText('查看记录').click()
-  await page.locator('.source-card').last().getByText('查看记录').click()
+  const first = page.locator('.source-card').first(),
+    second = page.locator('.source-card').last()
+  await first.getByText('编辑显示名与周期').click()
+  await first.getByLabel('显示名').fill('尚未保存')
+  await first.getByLabel('同步周期').fill('17')
+  return { first, second, history, patches, finishSave, finishOld, delivered }
+}
+
+test('来源轮询保留编辑内容，迟到的同步记录不会覆盖新选择', async ({ page }) => {
+  const { first, second, history, finishOld, delivered } = await adminMusicFixture(page)
+  await first.getByText('查看记录').click()
+  await expect.poll(() => history.at(-1)).toBe('one/1/10')
+  await second.getByText('查看记录').click()
   await expect(page.locator('.history')).toContainText('two / manual')
-  await expect(field).toHaveValue('尚未保存')
+  finishOld()
+  await delivered
+  await expect(page.locator('.history')).toContainText('two / manual')
+  await expect(page.locator('.history')).toContainText('12:10:00')
+  await expect(first.getByLabel('显示名')).toHaveValue('尚未保存')
+  await expect(first.getByLabel('同步周期')).toHaveValue('17')
+  expect(history).toEqual(['/1/10', 'one/1/10', 'two/1/10'])
+  await noOverflow(page)
+})
+
+test('来源切换只刷新一次并重置页码，保存旧来源不关闭新表单', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { first, second, history, patches, finishSave } = await adminMusicFixture(page)
+  await page.getByRole('button', { name: '下一页' }).click()
+  await expect.poll(() => history.at(-1)).toBe('/2/10')
+  const select = page.getByRole('combobox')
+  await select.focus()
+  await select.selectOption('two')
+  await expect(select).toBeFocused()
+  await expect(page.locator('.history')).toContainText('two / manual')
+  await expect(page.getByRole('button', { name: '上一页' })).toBeDisabled()
+  await noOverflow(page)
+  await first.getByRole('button', { name: '保存' }).click()
+  await expect
+    .poll(() => patches)
+    .toEqual([
+      [
+        '/api/v1/admin/music/playlists/one',
+        { version: 1, displayName: '尚未保存', syncIntervalSeconds: 1020 },
+      ],
+    ])
+  await second.getByText('编辑显示名与周期').click()
+  const field = second.getByLabel('显示名')
+  await expect(field).toBeDisabled()
+  const before = await field.inputValue()
+  finishSave()
+  await expect(field).toBeEnabled()
+  await expect(field).toHaveValue(before)
+  expect(history).toEqual(['/1/10', '/2/10', 'two/1/10', 'two/1/10'])
+  expect(patches).toHaveLength(1)
 })
