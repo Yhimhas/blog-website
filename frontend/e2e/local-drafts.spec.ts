@@ -259,3 +259,23 @@ for (const [scenario, latest] of [
     expect(await stored(page)).toEqual(latest)
   })
 }
+
+test('保存前存储损坏时保持原值并提示读取故障', async ({ page }) => {
+  await open(page, JSON.stringify([draft]))
+  await editOld(page)
+  await page.evaluate((key) => localStorage.setItem(key, '{'), key)
+  await page.getByRole('button', { name: '保存草稿' }).click()
+  await expect(page.getByText(/无法读取本地草稿/)).toBeVisible()
+  await expect(page.getByLabel('文章标题')).toHaveValue('改稿')
+  expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe('{')
+  await download(page)
+})
+test('无法获取跨标签页锁时保留原稿且仍可导出', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }))
+  await open(page, JSON.stringify([draft]))
+  await editOld(page)
+  await page.getByRole('button', { name: '保存草稿' }).click()
+  await expect(page.getByText(/无法协调多个标签页/)).toBeVisible()
+  expect(await stored(page)).toEqual([draft])
+  await download(page)
+})

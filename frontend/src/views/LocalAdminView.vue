@@ -3,28 +3,30 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { onBeforeRouteLeave, RouterLink } from 'vue-router'
 import { FieldDialog, TechButton, TechTabs } from '@field-lab/vue'
 import MarkdownIt from 'markdown-it'
-import { draftStorageKey, openDraftStore, sameDraft, type Draft } from '../localDraftStore'
+import { DraftReadError, draftStorageKey, openDraftStore, sameDraft, type Draft } from '../localDraftStore'
 import { posts, categories } from '../content'
 import { draftMarkdown } from '../draftMarkdown'
 
 const drafts = ref<Draft[]>([])
 const status = ref('草稿仅保存在此浏览器，不会发布到网站。')
-const readError = '无法读取本地草稿。为保护已有数据，本次不会覆盖存储；可编辑并导出 Markdown。'
 let store: ReturnType<typeof openDraftStore> | undefined
+function blockStorage() {
+  store = undefined
+  status.value = '无法读取本地草稿。为保护已有数据，本次不会覆盖存储；可编辑并导出 Markdown。'
+}
 function refreshDrafts() {
   if (!store) return
   try {
     drafts.value = store.read()
   } catch {
-    store = undefined
-    status.value = readError
+    blockStorage()
   }
 }
 try {
   store = openDraftStore(localStorage, navigator.locks)
-  refreshDrafts()
+  drafts.value = store.read()
 } catch {
-  status.value = readError
+  blockStorage()
 }
 
 function syncDrafts(event: StorageEvent) {
@@ -118,8 +120,9 @@ async function save(asCopy = false): Promise<boolean> {
       ? '已保存之前的内容，后续输入仍需保存。'
       : `已保存到此浏览器 · ${new Date().toLocaleTimeString('zh-CN')}`
     return !changed
-  } catch {
-    status.value = '保存失败，浏览器存储可能已满或被禁用。请导出当前草稿。'
+  } catch (error) {
+    if (error instanceof DraftReadError) blockStorage()
+    else status.value = '保存失败，浏览器存储可能已满或被禁用。请导出当前草稿。'
     return false
   } finally {
     saving.value = false

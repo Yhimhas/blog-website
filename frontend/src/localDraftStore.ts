@@ -34,12 +34,19 @@ export function sameDraft(a: Draft | undefined, b: Draft | undefined) {
   return fields.every((field) => a[field] === b[field])
 }
 
+export class DraftReadError extends Error {}
+
 export function openDraftStore(storage: DraftStorage, locks: Pick<LockManager, 'request'>) {
   function read(): Draft[] {
-    const raw = storage.getItem(draftStorageKey)
-    const data: unknown = raw === null ? [] : JSON.parse(raw)
+    let data: unknown
+    try {
+      const raw = storage.getItem(draftStorageKey)
+      data = raw === null ? [] : JSON.parse(raw)
+    } catch (cause) {
+      throw new DraftReadError('本地草稿无法读取或解析', { cause })
+    }
     if (!Array.isArray(data) || !data.every(isDraft) || new Set(data.map((d) => d.id)).size !== data.length) {
-      throw new Error('本地草稿字段缺失或 ID 重复')
+      throw new DraftReadError('本地草稿字段缺失或 ID 重复')
     }
     return data
   }
